@@ -18,6 +18,7 @@ from .offer_letter import (
     OfferLetterAnnexure,
 )
 from .hr_policy import HRPolicy, HRPolicySection, HRPolicySubtitle, HRPolicyPoint
+from .asset_management import CompanyAsset, AssetAssignment
 
 __all__ = [
     'Enquiry',
@@ -40,5 +41,7 @@ __all__ = [
     'HRPolicySection',
     'HRPolicySubtitle',
     'HRPolicyPoint',
+    'CompanyAsset',
+    'AssetAssignment',
 ]
 

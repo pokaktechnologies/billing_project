@@ -497,7 +497,7 @@ class StudentConversionService:
         profile = StaffProfile.objects.create(
             user=user,
             phone_number=application.primary_phone,
-            qulification=application.qualification,
+            qualification=application.qualification,
             staff_email=email,
             profile_image=application.profile_image,
             date_of_birth=application.dob,

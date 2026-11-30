@@ -60,6 +60,14 @@ from .hr_policy import (
     HRPolicyPointDetailView,
 )
 from .pending_dashboard import HrPendingDashboardAPIView
+from .asset_management import (
+    CompanyAssetListCreateView,
+    CompanyAssetDetailView,
+    CompanyAssetAssignView,
+    AssetAssignmentReturnView,
+    AssetAssignmentListView,
+    StaffAssetsView,
+)
 
 __all__ = [
     'Pagination',
@@ -113,5 +121,12 @@ __all__ = [
     'HRPolicySectionPointCreateView',
     'HRPolicySubtitlePointCreateView',
     'HRPolicyPointDetailView',
+    'HrPendingDashboardAPIView',
+    'CompanyAssetListCreateView',
+    'CompanyAssetDetailView',
+    'CompanyAssetAssignView',
+    'AssetAssignmentReturnView',
+    'AssetAssignmentListView',
+    'StaffAssetsView',
 ]
 

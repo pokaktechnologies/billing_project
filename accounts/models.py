@@ -1381,6 +1381,7 @@ class ModulePermission(models.Model):
         ("hr_salary_statements", "HR Salary Statements"),
         ("hr_admissions", "HR Admissions"),
         ("hr_policy", "HR Policy"),
+        ("hr_asset_management", "HR Asset Management"),
 
         # TASK
         ("task_all", "All Tasks"),

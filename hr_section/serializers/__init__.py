@@ -45,6 +45,14 @@ from .hr_policy import (
     HRPolicyPointWriteSerializer,
     create_policy_sections,
 )
+from .asset_management import (
+    AssetAssignmentSerializer,
+    CompanyAssetListSerializer,
+    CompanyAssetDetailSerializer,
+    CompanyAssetWriteSerializer,
+    AssetAssignSerializer,
+    AssetReturnSerializer,
+)
 
 __all__ = [
     'EnquirySerializer',
@@ -86,5 +94,11 @@ __all__ = [
     'HRPolicySubtitleWriteSerializer',
     'HRPolicyPointWriteSerializer',
     'create_policy_sections',
+    'AssetAssignmentSerializer',
+    'CompanyAssetListSerializer',
+    'CompanyAssetDetailSerializer',
+    'CompanyAssetWriteSerializer',
+    'AssetAssignSerializer',
+    'AssetReturnSerializer',
 ]
 

@@ -1271,12 +1271,17 @@ class EmployeeRegistrationCreateView(APIView):
         )
 
         if search:
-            registrations_queryset = registrations_queryset.filter(
-                Q(first_name__icontains=search) |
-                Q(last_name__icontains=search) |
-                Q(email__icontains=search) |
-                Q(phone_number__icontains=search)
-            )
+            # Support pasted full names and repeated spaces, e.g. 
+            # "Salwin sibi K". Each term may match any searchable field.
+            search_query = Q()
+            for term in search.split():
+                search_query &= (
+                    Q(first_name__icontains=term) |
+                    Q(last_name__icontains=term) |
+                    Q(email__icontains=term) |
+                    Q(phone_number__icontains=term)
+                )
+            registrations_queryset = registrations_queryset.filter(search_query)
 
         if gender and gender.lower() not in {'all', 'all genders'}:
             registrations_queryset = registrations_queryset.filter(gender__iexact=gender)

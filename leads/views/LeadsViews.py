@@ -304,6 +304,8 @@ class StaffFollowUpView(SalesPersonBaseView,APIView):
         followup_type = request.query_params.get("type")
         status_param = request.query_params.get("status")
         filter_by = request.query_params.get("filter_by")  # today, upcoming, overdue, completed
+        from_date = request.query_params.get("from_date") or request.query_params.get("start_date")
+        to_date = request.query_params.get("to_date") or request.query_params.get("end_date")
 
         # TEXT FILTER
         if title:
@@ -312,6 +314,21 @@ class StaffFollowUpView(SalesPersonBaseView,APIView):
         # TYPE FILTER
         if followup_type:
             followups = followups.filter(types__contains=[followup_type])
+
+        # DATE RANGE FILTER (from_date / to_date)
+        if from_date:
+            try:
+                parsed_from = datetime.strptime(from_date.strip(), "%Y-%m-%d").date()
+                followups = followups.filter(date__gte=parsed_from)
+            except (ValueError, TypeError):
+                pass
+
+        if to_date:
+            try:
+                parsed_to = datetime.strptime(to_date.strip(), "%Y-%m-%d").date()
+                followups = followups.filter(date__lte=parsed_to)
+            except (ValueError, TypeError):
+                pass
 
         # DATE-BASED FILTER
         today = date.today()

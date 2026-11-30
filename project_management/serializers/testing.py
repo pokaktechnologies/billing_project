@@ -44,6 +44,9 @@ class BugReportSerializer(serializers.ModelSerializer):
             'severity',
             'status',
 
+            'qa_command',
+            'developer_command',
+
             'reported_by',
             'reported_by_name',
 

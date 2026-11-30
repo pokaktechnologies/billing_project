@@ -68,6 +68,10 @@ class BugReport(models.Model):
         db_index=True,
     )
 
+    qa_command = models.TextField(blank=True, default='')
+    
+    developer_command = models.TextField(blank=True, default='')
+
     reported_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

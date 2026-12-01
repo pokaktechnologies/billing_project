@@ -18,6 +18,7 @@ from attendance.serializers import DailyAttendanceSessionDetailSerializer
 from ..models import *
 from ..serializers.LeadsSerializers import *
 from ..utils import log_activity
+from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
 
 #------------
@@ -490,6 +491,10 @@ class StaffFollowUpView(SalesPersonBaseView,APIView):
 
                 created_followups.append(followup)
 
+        # Trigger real-time WebSocket follow-up notifications (no scheduler polling)
+        for fu in created_followups:
+            schedule_followup_websocket_notifications(fu)
+
         # Preserve the existing single-create response
         if len(created_followups) == 1:
             return Response({
@@ -556,6 +561,8 @@ class StaffFollowUpDetailView(SalesPersonBaseView,APIView):
                     model="FollowUp", obj_id=followup.id
                 )
 
+            schedule_followup_websocket_notifications(followup, force_reschedule=True)
+
             return Response({"status": "1", "message": "Follow-up updated"})
 
         return Response({"status": "0", "message": "Update error", "errors": serializer.errors}, status=400)
@@ -572,6 +579,7 @@ class StaffFollowUpDetailView(SalesPersonBaseView,APIView):
             model="FollowUp", obj_id=followup.id
         )
 
+        cancel_followup_timer(followup.id)
         followup.delete()
         return Response({"status": "1", "message": "Follow-up deleted"})
 
@@ -2395,7 +2403,11 @@ class NotificationListAPIView(APIView):
             user=request.user
         ).select_related(
             "followup",
-            "followup__lead"
+            "followup__lead",
+            "lead",
+            "lead__course",
+            "lead__location",
+            "lead__lead_source",
         )
 
         unread_only = request.query_params.get("unread")

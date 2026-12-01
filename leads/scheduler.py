@@ -4,46 +4,9 @@ from datetime import datetime, time, timedelta
 
 from django.utils import timezone
 from django.db import close_old_connections
+from leads.notifications import send_lead_notification, get_salesperson_user
 
 logger = logging.getLogger("scheduler")
-
-
-def send_lead_notification(notification):
-    """
-    Send notification through WebSocket to the assigned salesperson.
-    Database notification is already saved before this function runs.
-    """
-
-    try:
-        from channels.layers import get_channel_layer
-        from asgiref.sync import async_to_sync
-
-        channel_layer = get_channel_layer()
-
-        if channel_layer is None:
-            return
-
-        async_to_sync(channel_layer.group_send)(
-            f"lead_notifications_{notification.user_id}",
-            {
-                "type": "notification_message",
-                "data": {
-                    "id": notification.id,
-                    "title": notification.title,
-                    "message": notification.message,
-                    "notification_type": notification.notification_type,
-                    "is_read": notification.is_read,
-                    "followup_id": notification.followup_id,
-                    "created_at": notification.created_at.isoformat(),
-                }
-            }
-        )
-
-    except Exception:
-        logger.exception(
-            "WebSocket delivery failed for notification %s",
-            notification.id
-        )
 
 
 def create_followup_notification(followup, notification_type):
@@ -54,10 +17,10 @@ def create_followup_notification(followup, notification_type):
     from leads.models import Notification
 
     try:
-        salesperson = followup.lead.salesperson
-        user = salesperson.assigned_staff.user
+        salesperson = followup.lead.salesperson if followup.lead_id else None
+        user = get_salesperson_user(salesperson)
 
-        if not user or not user.is_active:
+        if not user:
             return
 
         if notification_type == "followup_today":

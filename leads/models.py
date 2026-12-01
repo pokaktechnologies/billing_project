@@ -366,6 +366,7 @@ class Notification(models.Model):
     NOTIFICATION_TYPES = [
         ("followup_today", "Follow-up Today"),
         ("followup_5_min", "Follow-up Reminder"),
+        ("lead_assigned", "Lead Assigned"),
     ]
 
     user = models.ForeignKey(
@@ -377,7 +378,17 @@ class Notification(models.Model):
     followup = models.ForeignKey(
         "leads.FollowUp",
         on_delete=models.CASCADE,
-        related_name="notifications"
+        related_name="notifications",
+        null=True,
+        blank=True,
+    )
+
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        null=True,
+        blank=True,
     )
 
     title = models.CharField(max_length=200)

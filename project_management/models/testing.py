@@ -87,6 +87,22 @@ class BugReport(models.Model):
         related_name='fixed_bug_reports',
     )
 
+    assigned_frontend_developer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_frontend_bugs',
+    )
+
+    assigned_backend_developer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_backend_bugs',
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

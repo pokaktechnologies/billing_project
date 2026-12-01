@@ -1,4 +1,3 @@
-from attrs import fields
 from rest_framework import serializers
 from ..models import *
 from datetime import datetime, date
@@ -542,15 +541,9 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
 
 class NotificationSerializer(serializers.ModelSerializer):
 
-    followup_title = serializers.CharField(
-        source="followup.title",
-        read_only=True
-    )
-
-    lead_name = serializers.CharField(
-        source="followup.lead.name",
-        read_only=True
-    )
+    followup_title = serializers.SerializerMethodField()
+    lead_name = serializers.SerializerMethodField()
+    lead_details = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
@@ -561,11 +554,33 @@ class NotificationSerializer(serializers.ModelSerializer):
             "notification_type",
             "followup",
             "followup_title",
+            "lead",
             "lead_name",
+            "lead_details",
             "is_read",
             "created_at",
         ]
         read_only_fields = fields
+
+    def get_followup_title(self, obj):
+        if obj.followup_id and obj.followup:
+            return obj.followup.title
+        return None
+
+    def get_lead_name(self, obj):
+        if obj.lead_id and obj.lead:
+            return obj.lead.name
+        if obj.followup_id and obj.followup and obj.followup.lead:
+            return obj.followup.lead.name
+        return None
+
+    def get_lead_details(self, obj):
+        from leads.notifications import serialize_assigned_lead_details
+
+        lead_obj = obj.lead if obj.lead_id else (
+            obj.followup.lead if obj.followup_id and obj.followup else None
+        )
+        return serialize_assigned_lead_details(lead_obj)
 
 
 class LeadSourceReportSerializer(serializers.ModelSerializer):

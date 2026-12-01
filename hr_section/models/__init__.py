@@ -19,6 +19,7 @@ from .offer_letter import (
 )
 from .hr_policy import HRPolicy, HRPolicySection, HRPolicySubtitle, HRPolicyPoint
 from .asset_management import CompanyAsset, AssetAssignment
+from .exit_management import ExitRequest, ExitHandover
 
 __all__ = [
     'Enquiry',
@@ -43,5 +44,7 @@ __all__ = [
     'HRPolicyPoint',
     'CompanyAsset',
     'AssetAssignment',
+    'ExitRequest',
+    'ExitHandover',
 ]
 

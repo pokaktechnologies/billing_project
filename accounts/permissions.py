@@ -77,7 +77,8 @@ PARENT_MODULE_MAP = [
             "hr_reports",
             "hr_admissions",
             "hr_policy",
-            "hr_asset_management"
+            "hr_asset_management",
+            "hr_exit_management"
         ]
     },
 

@@ -68,6 +68,18 @@ from .asset_management import (
     AssetAssignmentListView,
     StaffAssetsView,
 )
+from .exit_management import (
+    ExitRequestListCreateView,
+    ExitRequestDetailView,
+    ExitRequestReviewView,
+    ExitRequestWithdrawView,
+    ExitHandoverListCreateView,
+    ExitHandoverDetailView,
+    ExitAssetClearanceView,
+    ExitSettlementView,
+    ExitExperienceCertificateView,
+    ExitCompleteView,
+)
 
 __all__ = [
     'Pagination',
@@ -128,5 +140,15 @@ __all__ = [
     'AssetAssignmentReturnView',
     'AssetAssignmentListView',
     'StaffAssetsView',
+    'ExitRequestListCreateView',
+    'ExitRequestDetailView',
+    'ExitRequestReviewView',
+    'ExitRequestWithdrawView',
+    'ExitHandoverListCreateView',
+    'ExitHandoverDetailView',
+    'ExitAssetClearanceView',
+    'ExitSettlementView',
+    'ExitExperienceCertificateView',
+    'ExitCompleteView',
 ]
 

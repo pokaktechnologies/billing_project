@@ -53,6 +53,19 @@ from .asset_management import (
     AssetAssignSerializer,
     AssetReturnSerializer,
 )
+from .exit_management import (
+    ExitHandoverSerializer,
+    ExitRequestListSerializer,
+    ExitRequestDetailSerializer,
+    ExitRequestCreateSerializer,
+    ExitRequestUpdateSerializer,
+    ExitReviewSerializer,
+    ExitWithdrawSerializer,
+    ExitAssetClearanceSerializer,
+    ExitSettlementSerializer,
+    ExitCertificateIssueSerializer,
+    ExitCompleteSerializer,
+)
 
 __all__ = [
     'EnquirySerializer',
@@ -100,5 +113,16 @@ __all__ = [
     'CompanyAssetWriteSerializer',
     'AssetAssignSerializer',
     'AssetReturnSerializer',
+    'ExitHandoverSerializer',
+    'ExitRequestListSerializer',
+    'ExitRequestDetailSerializer',
+    'ExitRequestCreateSerializer',
+    'ExitRequestUpdateSerializer',
+    'ExitReviewSerializer',
+    'ExitWithdrawSerializer',
+    'ExitAssetClearanceSerializer',
+    'ExitSettlementSerializer',
+    'ExitCertificateIssueSerializer',
+    'ExitCompleteSerializer',
 ]
 

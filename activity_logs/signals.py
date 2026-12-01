@@ -12,8 +12,16 @@ IGNORE_MODELS = [
     "ReportingTask",
     "ChallengeResolution",
     "ReportLink",
-    "ReportAttachment"
-    
+    "ReportAttachment",
+    # Django & auth/token internals
+    "Session",
+    "LogEntry",
+    "ContentType",
+    "Permission",
+    "Group",
+    "Migration",
+    "OutstandingToken",
+    "BlacklistedToken",
 ]
 
 

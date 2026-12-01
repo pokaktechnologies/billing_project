@@ -13,12 +13,16 @@ def create_log(user, action, instance):
 
     name = user.get_full_name() if hasattr(user, "get_full_name") else str(user)
 
+    raw_pk = getattr(instance, "pk", None)
+    object_id = raw_pk if isinstance(raw_pk, int) and not isinstance(raw_pk, bool) else None
+    display_pk = raw_pk if raw_pk is not None else "N/A"
+
     log = ActivityLog.objects.create(
         user=user,
         action=action,
         model_name=instance.__class__.__name__,
-        object_id=instance.id,
-        description=f"{instance.__class__.__name__} ({instance.id}) was {action.lower()} by {name}"
+        object_id=object_id,
+        description=f"{instance.__class__.__name__} ({display_pk}) was {action.lower()} by {name}"
     )
 
     channel_layer = get_channel_layer()

@@ -899,6 +899,12 @@ class StudentSerializer(serializers.ModelSerializer):
 
             if has_installment_payment:
 
+                existing_advance = Decimal(str(existing_enrollment.advance_amount or 0))
+                new_advance = Decimal(
+                    str(attrs.get("enrollment_advance_amount", existing_advance) or 0)
+                )
+                no_advance_payment = existing_advance == 0 and new_advance == 0
+
                 enrollment_changes = {
                     "enrollment_course": existing_enrollment.course_id,
                     "enrollment_batch": (
@@ -944,10 +950,33 @@ class StudentSerializer(serializers.ModelSerializer):
 
                     new_value = attrs[field_name]
 
+                    # Ignore advance-payment metadata when no advance payment exists
+                    # (e.g., frontend sending today's default date for enrollment_payment_date)
+                    if no_advance_payment and field_name in [
+                        "enrollment_payment_date",
+                        "enrollment_payment_method",
+                        "enrollment_transaction_id",
+                    ]:
+                        attrs.pop(field_name, None)
+                        continue
+
+                    # Ignore frontend default payment date if existing record has no payment_date
+                    if field_name == "enrollment_payment_date" and old_value is None:
+                        attrs.pop(field_name, None)
+                        continue
+
                     # Normalize Decimal values
                     if isinstance(old_value, Decimal):
                         old_value = Decimal(str(old_value or 0))
                         new_value = Decimal(str(new_value or 0))
+
+                    # Normalize nullable string fields (None vs "")
+                    elif field_name in [
+                        "enrollment_transaction_id",
+                        "enrollment_discount_reason",
+                    ]:
+                        old_value = old_value or ""
+                        new_value = new_value or ""
 
                     # Foreign keys are returned as model objects
                     elif field_name in [

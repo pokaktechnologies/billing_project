@@ -344,27 +344,45 @@ class StudentCourseEnrollment(models.Model):
             )
 
         # -------------------------------------------------
-        # Create Advance Payment
+        # Sync Advance Payment
         # -------------------------------------------------
-        if self.advance_amount and self.advance_amount > 0:
+        from django.utils import timezone
 
-            advance_exists = CoursePayment.objects.filter(
-                enrollment=self,
-                payment_type="advance",
-            ).exists()
+        advance_payment = CoursePayment.objects.filter(
+            enrollment=self,
+            payment_type="advance",
+        ).first()
 
-            if not advance_exists:
-
+        if self.advance_amount and Decimal(str(self.advance_amount)) > 0:
+            if advance_payment:
+                update_fields = []
+                if Decimal(str(advance_payment.amount_paid)) != Decimal(str(self.advance_amount)):
+                    advance_payment.amount_paid = self.advance_amount
+                    update_fields.append("amount_paid")
+                if self.payment_method and advance_payment.payment_method != self.payment_method:
+                    advance_payment.payment_method = self.payment_method
+                    update_fields.append("payment_method")
+                if (advance_payment.transaction_id or "") != (self.transaction_id or ""):
+                    advance_payment.transaction_id = self.transaction_id
+                    update_fields.append("transaction_id")
+                if self.payment_date and advance_payment.payment_date != self.payment_date:
+                    advance_payment.payment_date = self.payment_date
+                    update_fields.append("payment_date")
+                if update_fields:
+                    advance_payment.save(update_fields=update_fields)
+            else:
                 CoursePayment.objects.create(
                     enrollment=self,
                     student=self.student,
                     installments=None,
                     amount_paid=self.advance_amount,
-                    payment_method=self.payment_method,
+                    payment_method=self.payment_method or "cash",
                     transaction_id=self.transaction_id,
                     payment_type="advance",
-                    payment_date=self.payment_date,
+                    payment_date=self.payment_date or timezone.localdate(),
                 )
+        elif advance_payment:
+            advance_payment.delete()
 
 
     @property

@@ -1003,6 +1003,45 @@ class StudentSerializer(serializers.ModelSerializer):
                                 "an installment payment has already been made."
                         })
 
+            else:
+                has_advance_receipt = ReceiptModel.objects.filter(
+                    receipt_type="intern",
+                    receipt_for="advance",
+                    intern=self.instance.profile,
+                ).exists()
+
+                if has_advance_receipt:
+                    advance_changes = {
+                        "enrollment_advance_amount": existing_enrollment.advance_amount,
+                        "enrollment_payment_method": existing_enrollment.payment_method,
+                        "enrollment_transaction_id": existing_enrollment.transaction_id,
+                        "enrollment_payment_date": existing_enrollment.payment_date,
+                    }
+
+                    for field_name, old_value in advance_changes.items():
+                        if field_name not in attrs:
+                            continue
+
+                        new_value = attrs[field_name]
+
+                        if field_name == "enrollment_payment_date" and old_value is None:
+                            attrs.pop(field_name, None)
+                            continue
+
+                        if isinstance(old_value, Decimal):
+                            old_value = Decimal(str(old_value or 0))
+                            new_value = Decimal(str(new_value or 0))
+                        elif field_name == "enrollment_transaction_id":
+                            old_value = old_value or ""
+                            new_value = new_value or ""
+
+                        if old_value != new_value:
+                            raise serializers.ValidationError({
+                                field_name:
+                                    "Cannot edit advance payment details because "
+                                    "an advance receipt has already been created."
+                            })
+
         # -------------------------------------------------
         # COURSE
         # -------------------------------------------------
@@ -1756,6 +1795,15 @@ class StudentSerializer(serializers.ModelSerializer):
                         enrollment.discount_reason = (
                             enrollment_discount_reason
                         )
+
+                    # ---------------------------------------------
+                    # Clear advance payment metadata if no advance
+                    # ---------------------------------------------
+
+                    if Decimal(str(enrollment.advance_amount or 0)) <= 0:
+                        enrollment.payment_date = None
+                        enrollment.payment_method = None
+                        enrollment.transaction_id = None
 
                     # ---------------------------------------------
                     # SAVE EXISTING ENROLLMENT

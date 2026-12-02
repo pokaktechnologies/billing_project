@@ -51,6 +51,23 @@ from .views import (
     HRPolicySubtitlePointCreateView,
     HRPolicyPointDetailView,
     HrPendingDashboardAPIView,
+    CompanyAssetListCreateView,
+    CompanyAssetCodeGeneratorView,
+    CompanyAssetDetailView,
+    CompanyAssetAssignView,
+    AssetAssignmentReturnView,
+    AssetAssignmentListView,
+    StaffAssetsView,
+    ExitRequestListCreateView,
+    ExitRequestDetailView,
+    ExitRequestReviewView,
+    ExitRequestWithdrawView,
+    ExitHandoverListCreateView,
+    ExitHandoverDetailView,
+    ExitAssetClearanceView,
+    ExitSettlementView,
+    ExitExperienceCertificateView,
+    ExitCompleteView,
 )
 
 router = DefaultRouter()
@@ -124,4 +141,25 @@ urlpatterns = [
 
     # Pending Controls Dashboard
     path('pending-dashboard/', HrPendingDashboardAPIView.as_view(), name='hr_pending_dashboard'),
+
+    # Asset Management
+    path('assets/generate-code/', CompanyAssetCodeGeneratorView.as_view(), name='hr-asset-generate-code'),
+    path('assets/', CompanyAssetListCreateView.as_view(), name='hr-asset-list-create'),
+    path('assets/<int:pk>/', CompanyAssetDetailView.as_view(), name='hr-asset-detail'),
+    path('assets/<int:pk>/assign/', CompanyAssetAssignView.as_view(), name='hr-asset-assign'),
+    path('assets/assignments/', AssetAssignmentListView.as_view(), name='hr-asset-assignment-list'),
+    path('assets/assignments/<int:assignment_id>/return/', AssetAssignmentReturnView.as_view(), name='hr-asset-assignment-return'),
+    path('assets/staff/<int:staff_id>/', StaffAssetsView.as_view(), name='hr-asset-staff-detail'),
+
+    # Exit Management
+    path('exit-management/', ExitRequestListCreateView.as_view(), name='hr-exit-list-create'),
+    path('exit-management/<int:pk>/', ExitRequestDetailView.as_view(), name='hr-exit-detail'),
+    path('exit-management/<int:pk>/review/', ExitRequestReviewView.as_view(), name='hr-exit-review'),
+    path('exit-management/<int:pk>/withdraw/', ExitRequestWithdrawView.as_view(), name='hr-exit-withdraw'),
+    path('exit-management/<int:pk>/handovers/', ExitHandoverListCreateView.as_view(), name='hr-exit-handover-list-create'),
+    path('exit-management/handovers/<int:item_id>/', ExitHandoverDetailView.as_view(), name='hr-exit-handover-detail'),
+    path('exit-management/<int:pk>/asset-clearance/', ExitAssetClearanceView.as_view(), name='hr-exit-asset-clearance'),
+    path('exit-management/<int:pk>/settlement/', ExitSettlementView.as_view(), name='hr-exit-settlement'),
+    path('exit-management/<int:pk>/experience-certificate/', ExitExperienceCertificateView.as_view(), name='hr-exit-experience-certificate'),
+    path('exit-management/<int:pk>/complete/', ExitCompleteView.as_view(), name='hr-exit-complete'),
 ]

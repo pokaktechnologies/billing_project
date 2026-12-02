@@ -22,4 +22,10 @@ urlpatterns = [
         UnreadMessageCountAPIView.as_view(),
         name='unread-message-count',
     ),
+
+    path(
+        'messages/<int:room_id>/<int:message_id>/',
+        MessageViewSet.as_view({'delete': 'destroy'}),
+        name='message-delete',
+    ),
 ]

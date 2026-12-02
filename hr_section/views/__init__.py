@@ -60,6 +60,27 @@ from .hr_policy import (
     HRPolicyPointDetailView,
 )
 from .pending_dashboard import HrPendingDashboardAPIView
+from .asset_management import (
+    CompanyAssetListCreateView,
+    CompanyAssetCodeGeneratorView,
+    CompanyAssetDetailView,
+    CompanyAssetAssignView,
+    AssetAssignmentReturnView,
+    AssetAssignmentListView,
+    StaffAssetsView,
+)
+from .exit_management import (
+    ExitRequestListCreateView,
+    ExitRequestDetailView,
+    ExitRequestReviewView,
+    ExitRequestWithdrawView,
+    ExitHandoverListCreateView,
+    ExitHandoverDetailView,
+    ExitAssetClearanceView,
+    ExitSettlementView,
+    ExitExperienceCertificateView,
+    ExitCompleteView,
+)
 
 __all__ = [
     'Pagination',
@@ -113,5 +134,23 @@ __all__ = [
     'HRPolicySectionPointCreateView',
     'HRPolicySubtitlePointCreateView',
     'HRPolicyPointDetailView',
+    'HrPendingDashboardAPIView',
+    'CompanyAssetListCreateView',
+    'CompanyAssetCodeGeneratorView',
+    'CompanyAssetDetailView',
+    'CompanyAssetAssignView',
+    'AssetAssignmentReturnView',
+    'AssetAssignmentListView',
+    'StaffAssetsView',
+    'ExitRequestListCreateView',
+    'ExitRequestDetailView',
+    'ExitRequestReviewView',
+    'ExitRequestWithdrawView',
+    'ExitHandoverListCreateView',
+    'ExitHandoverDetailView',
+    'ExitAssetClearanceView',
+    'ExitSettlementView',
+    'ExitExperienceCertificateView',
+    'ExitCompleteView',
 ]
 

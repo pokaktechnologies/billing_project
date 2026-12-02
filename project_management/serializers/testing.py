@@ -2,6 +2,8 @@
 from rest_framework import serializers
 
 from ..models.testing import BugReport
+from accounts.models import CustomUser
+from ..models import ProjectMember
 
 
 class BugReportSerializer(serializers.ModelSerializer):
@@ -21,6 +23,68 @@ class BugReportSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True
     )
+
+    assigned_frontend_developer = serializers.PrimaryKeyRelatedField(
+        queryset=CustomUser.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    assigned_backend_developer = serializers.PrimaryKeyRelatedField(
+        queryset=CustomUser.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+    fixed_members = serializers.SerializerMethodField()
+
+    def validate(self, attrs):
+        project = attrs.get(
+            'project',
+            getattr(self.instance, 'project', None)
+        )
+
+        assigned_frontend = attrs.get(
+            'assigned_frontend_developer',
+            getattr(self.instance, 'assigned_frontend_developer', None)
+        )
+
+        assigned_backend = attrs.get(
+            'assigned_backend_developer',
+            getattr(self.instance, 'assigned_backend_developer', None)
+        )
+
+        if project is None:
+            raise serializers.ValidationError({
+                'project': 'Project is required.'
+            })
+
+        assignments = [
+            (
+                'assigned_frontend_developer',
+                assigned_frontend,
+            ),
+            (
+                'assigned_backend_developer',
+                assigned_backend,
+            ),
+        ]
+
+        for field_name, user in assignments:
+            if user is None:
+                continue
+
+            is_project_member = ProjectMember.objects.filter(
+                project=project,
+                member__user=user,
+            ).exists()
+
+            if not is_project_member:
+                raise serializers.ValidationError({
+                    field_name: 'Selected developer is not a member of this project.'
+                })
+
+        return attrs
 
     class Meta:
         model = BugReport
@@ -44,11 +108,18 @@ class BugReportSerializer(serializers.ModelSerializer):
             'severity',
             'status',
 
+            'qa_command',
+            'developer_command',
+
             'reported_by',
             'reported_by_name',
 
             'fixed_by',
             'fixed_by_name',
+            'fixed_members',
+
+            'assigned_frontend_developer',
+            'assigned_backend_developer',
 
             'created_at',
             'updated_at',
@@ -67,6 +138,7 @@ class BugReportSerializer(serializers.ModelSerializer):
 
             'fixed_by',
             'fixed_by_name',
+            'fixed_members',
 
             'created_at',
             'updated_at',
@@ -74,3 +146,25 @@ class BugReportSerializer(serializers.ModelSerializer):
             'fixed_at',
             'verified_at',
         ]
+
+
+
+    def get_fixed_members(self, obj):
+        if obj.status != 'fixed':
+            return []
+
+        members = []
+        seen_ids = set()
+
+        for user in (
+            obj.assigned_frontend_developer,
+            obj.assigned_backend_developer,
+        ):
+            if user and user.id not in seen_ids:
+                seen_ids.add(user.id)
+                members.append({
+                    "id": user.id,
+                    "name": user.get_full_name().strip() or user.username,
+                })
+
+        return members

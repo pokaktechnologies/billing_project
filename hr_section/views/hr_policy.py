@@ -5,6 +5,8 @@ from rest_framework import filters, generics, status, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from django.utils.dateparse import parse_date
+from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from accounts.permissions import HasModulePermission
 from ..models import HRPolicy, HRPolicySection, HRPolicySubtitle, HRPolicyPoint
@@ -50,9 +52,28 @@ class HRPolicyViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         if self.action == 'list':
-            return HRPolicy.objects.select_related('created_by').annotate(
+            queryset = HRPolicy.objects.select_related('created_by').annotate(
                 sections_count=Count('sections', distinct=True)
             )
+
+            start_date = self.request.query_params.get('start_date')
+            end_date = self.request.query_params.get('end_date')
+            parsed_start = parse_date(start_date) if start_date else None
+            parsed_end = parse_date(end_date) if end_date else None
+
+            if start_date and not parsed_start:
+                raise DRFValidationError({'start_date': 'Use YYYY-MM-DD format.'})
+            if end_date and not parsed_end:
+                raise DRFValidationError({'end_date': 'Use YYYY-MM-DD format.'})
+            if parsed_start and parsed_end and parsed_start > parsed_end:
+                raise DRFValidationError({'detail': 'start_date cannot be after end_date.'})
+
+            if parsed_start:
+                queryset = queryset.filter(effective_date__gte=parsed_start)
+            if parsed_end:
+                queryset = queryset.filter(effective_date__lte=parsed_end)
+
+            return queryset
         return _policy_tree_queryset()
 
     def get_serializer_class(self):

@@ -47,6 +47,11 @@ class Lead(models.Model):
     enquiry = models.CharField(max_length=100, blank=True, null=True)  # Customer Enquiry
     project_requirement = models.TextField(blank=True, null=True)  # Project Requirement
     course = models.ForeignKey('internship.Course', on_delete=models.SET_NULL, blank=True, null=True, related_name='leads')
+    hours = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        help_text="Required training/internship hours for college internship students (e.g. 60, 120)"
+    )
     qualification = models.CharField(max_length=100, blank=True, null=True)
     add_on_course_attended = models.CharField(max_length=255, blank=True, null=True)
     expected_starting_date = models.DateField(blank=True, null=True)
@@ -361,6 +366,7 @@ class Notification(models.Model):
     NOTIFICATION_TYPES = [
         ("followup_today", "Follow-up Today"),
         ("followup_5_min", "Follow-up Reminder"),
+        ("lead_assigned", "Lead Assigned"),
     ]
 
     user = models.ForeignKey(
@@ -372,7 +378,17 @@ class Notification(models.Model):
     followup = models.ForeignKey(
         "leads.FollowUp",
         on_delete=models.CASCADE,
-        related_name="notifications"
+        related_name="notifications",
+        null=True,
+        blank=True,
+    )
+
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        null=True,
+        blank=True,
     )
 
     title = models.CharField(max_length=200)

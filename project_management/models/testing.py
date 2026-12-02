@@ -68,6 +68,10 @@ class BugReport(models.Model):
         db_index=True,
     )
 
+    qa_command = models.TextField(blank=True, default='')
+    
+    developer_command = models.TextField(blank=True, default='')
+
     reported_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -81,6 +85,22 @@ class BugReport(models.Model):
         null=True,
         blank=True,
         related_name='fixed_bug_reports',
+    )
+
+    assigned_frontend_developer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_frontend_bugs',
+    )
+
+    assigned_backend_developer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_backend_bugs',
     )
 
     created_at = models.DateTimeField(auto_now_add=True)

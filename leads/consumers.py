@@ -1,4 +1,5 @@
 
+from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 
@@ -25,6 +26,10 @@ class LeadNotificationConsumer(AsyncJsonWebsocketConsumer):
             "type": "connection",
             "message": "Connected to lead notifications"
         })
+
+        # Sync today's follow-up notifications & arm exact 5-min WebSocket timers (no scheduler needed)
+        from leads.notifications import sync_user_followup_notifications
+        await database_sync_to_async(sync_user_followup_notifications)(user)
 
     async def disconnect(self, close_code):
 

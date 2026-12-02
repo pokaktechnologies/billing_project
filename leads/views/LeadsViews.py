@@ -18,6 +18,7 @@ from attendance.serializers import DailyAttendanceSessionDetailSerializer
 from ..models import *
 from ..serializers.LeadsSerializers import *
 from ..utils import log_activity
+from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
 
 #------------
@@ -304,6 +305,8 @@ class StaffFollowUpView(SalesPersonBaseView,APIView):
         followup_type = request.query_params.get("type")
         status_param = request.query_params.get("status")
         filter_by = request.query_params.get("filter_by")  # today, upcoming, overdue, completed
+        from_date = request.query_params.get("from_date") or request.query_params.get("start_date")
+        to_date = request.query_params.get("to_date") or request.query_params.get("end_date")
 
         # TEXT FILTER
         if title:
@@ -312,6 +315,21 @@ class StaffFollowUpView(SalesPersonBaseView,APIView):
         # TYPE FILTER
         if followup_type:
             followups = followups.filter(types__contains=[followup_type])
+
+        # DATE RANGE FILTER (from_date / to_date)
+        if from_date:
+            try:
+                parsed_from = datetime.strptime(from_date.strip(), "%Y-%m-%d").date()
+                followups = followups.filter(date__gte=parsed_from)
+            except (ValueError, TypeError):
+                pass
+
+        if to_date:
+            try:
+                parsed_to = datetime.strptime(to_date.strip(), "%Y-%m-%d").date()
+                followups = followups.filter(date__lte=parsed_to)
+            except (ValueError, TypeError):
+                pass
 
         # DATE-BASED FILTER
         today = date.today()
@@ -473,6 +491,10 @@ class StaffFollowUpView(SalesPersonBaseView,APIView):
 
                 created_followups.append(followup)
 
+        # Trigger real-time WebSocket follow-up notifications (no scheduler polling)
+        for fu in created_followups:
+            schedule_followup_websocket_notifications(fu)
+
         # Preserve the existing single-create response
         if len(created_followups) == 1:
             return Response({
@@ -539,6 +561,8 @@ class StaffFollowUpDetailView(SalesPersonBaseView,APIView):
                     model="FollowUp", obj_id=followup.id
                 )
 
+            schedule_followup_websocket_notifications(followup, force_reschedule=True)
+
             return Response({"status": "1", "message": "Follow-up updated"})
 
         return Response({"status": "0", "message": "Update error", "errors": serializer.errors}, status=400)
@@ -555,6 +579,7 @@ class StaffFollowUpDetailView(SalesPersonBaseView,APIView):
             model="FollowUp", obj_id=followup.id
         )
 
+        cancel_followup_timer(followup.id)
         followup.delete()
         return Response({"status": "1", "message": "Follow-up deleted"})
 
@@ -2378,7 +2403,11 @@ class NotificationListAPIView(APIView):
             user=request.user
         ).select_related(
             "followup",
-            "followup__lead"
+            "followup__lead",
+            "lead",
+            "lead__course",
+            "lead__location",
+            "lead__lead_source",
         )
 
         unread_only = request.query_params.get("unread")

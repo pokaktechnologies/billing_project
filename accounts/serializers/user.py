@@ -156,12 +156,13 @@ class StaffProfileSerializer(serializers.ModelSerializer):
 
 class StaffUserSerializer(serializers.ModelSerializer):
     profile = StaffProfileSerializer(source='staff_profile', read_only=True)
+    staff_profile_id = serializers.IntegerField(source='staff_profile.id', read_only=True)
     modules = serializers.SerializerMethodField()
     country = serializers.CharField(source='country.name', read_only=True)
 
     class Meta:
         model = CustomUser
-        fields = ['id', 'email', 'first_name', 'last_name', 'gender', 'emergency_contact', 'country', 'modules', 'profile']
+        fields = ['id', 'staff_profile_id', 'email', 'first_name', 'last_name', 'gender', 'emergency_contact', 'country', 'modules', 'profile']
 
     def get_modules(self, obj):
 

@@ -1,4 +1,3 @@
-from attrs import fields
 from rest_framework import serializers
 from ..models import *
 from datetime import datetime, date
@@ -87,6 +86,15 @@ class LeadSerializer(serializers.ModelSerializer):
             )
         )
 
+        hours = data.get(
+            'hours',
+            getattr(
+                self.instance,
+                'hours',
+                None
+            )
+        )
+
         # ----------------------------------------
         # OTHER CATEGORY VALIDATION
         # ----------------------------------------
@@ -152,12 +160,7 @@ class LeadSerializer(serializers.ModelSerializer):
         # ----------------------------------------
         # PRIORITY STATUS VALIDATION
         # ----------------------------------------
-
-        if category != 'intern' and priority_status:
-            raise serializers.ValidationError({
-                'priority_status':
-                    'Priority status can only be used for Intern leads.'
-            })
+        # Priority status is supported for both Client and Intern leads.
 
         # ----------------------------------------
         # COURSE VALIDATION
@@ -168,6 +171,23 @@ class LeadSerializer(serializers.ModelSerializer):
                 'course':
                     'Course can only be selected for intern leads.'
             })
+
+        # ----------------------------------------
+        # HOURS VALIDATION (Intern category with course)
+        # ----------------------------------------
+        if hours is not None:
+            if category != 'intern':
+                raise serializers.ValidationError({
+                    'hours': 'Hours can only be set for intern leads.'
+                })
+            if not course:
+                raise serializers.ValidationError({
+                    'hours': 'Course must be selected before specifying required hours.'
+                })
+            if hours <= 0:
+                raise serializers.ValidationError({
+                    'hours': 'Hours must be a positive number greater than 0.'
+                })
 
         return data
 
@@ -473,22 +493,30 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
         allow_null=True
     )
 
+    lead_category_display = serializers.SerializerMethodField()
     priority_status_display = serializers.SerializerMethodField()
     lead_status_display = serializers.SerializerMethodField()
+    salesperson_name = serializers.SerializerMethodField()
+    lead_source_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Lead
         fields = [
             'id',
             'lead_number',
+            'lead_category',
+            'lead_category_display',
             'name',
             'phone',
             'email',
+            'company',
+            'project_requirement',
             'qualification',
             'add_on_course_attended',
             'expected_starting_date',
             'course',
             'course_name',
+            'hours',
             'course_enquiry',
             'call_count',
             'next_call_followup_date',
@@ -498,10 +526,14 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
             'lead_status_display',
             'lead_date',
             'salesperson',
-            "lead_source",
-            "notes",
-            "phone",
+            'salesperson_name',
+            'lead_source',
+            'lead_source_name',
+            'notes',
         ]
+
+    def get_lead_category_display(self, obj):
+        return obj.get_lead_category_display()
 
     def get_priority_status_display(self, obj):
         if not obj.priority_status:
@@ -512,19 +544,23 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
     def get_lead_status_display(self, obj):
         return obj.get_lead_status_display()
 
+    def get_salesperson_name(self, obj):
+        if obj.salesperson:
+            return f"{obj.salesperson.first_name} {obj.salesperson.last_name or ''}".strip()
+        return None
+
+    def get_lead_source_name(self, obj):
+        if obj.lead_source_id and obj.lead_source:
+            return obj.lead_source.name
+        return None
+
 
 
 class NotificationSerializer(serializers.ModelSerializer):
 
-    followup_title = serializers.CharField(
-        source="followup.title",
-        read_only=True
-    )
-
-    lead_name = serializers.CharField(
-        source="followup.lead.name",
-        read_only=True
-    )
+    followup_title = serializers.SerializerMethodField()
+    lead_name = serializers.SerializerMethodField()
+    lead_details = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
@@ -535,11 +571,33 @@ class NotificationSerializer(serializers.ModelSerializer):
             "notification_type",
             "followup",
             "followup_title",
+            "lead",
             "lead_name",
+            "lead_details",
             "is_read",
             "created_at",
         ]
         read_only_fields = fields
+
+    def get_followup_title(self, obj):
+        if obj.followup_id and obj.followup:
+            return obj.followup.title
+        return None
+
+    def get_lead_name(self, obj):
+        if obj.lead_id and obj.lead:
+            return obj.lead.name
+        if obj.followup_id and obj.followup and obj.followup.lead:
+            return obj.followup.lead.name
+        return None
+
+    def get_lead_details(self, obj):
+        from leads.notifications import serialize_assigned_lead_details
+
+        lead_obj = obj.lead if obj.lead_id else (
+            obj.followup.lead if obj.followup_id and obj.followup else None
+        )
+        return serialize_assigned_lead_details(lead_obj)
 
 
 class LeadSourceReportSerializer(serializers.ModelSerializer):

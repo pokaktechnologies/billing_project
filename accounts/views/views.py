@@ -2281,6 +2281,7 @@ class ReceiptView(BaseAPIView):
         receipt_type = request.query_params.get('type')
         client_id = request.query_params.get('client_id')
         intern_id = request.query_params.get('intern_id')
+        course_id = request.query_params.get('course') or request.query_params.get('course_id')
         search = request.query_params.get('search')
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
@@ -2317,6 +2318,12 @@ class ReceiptView(BaseAPIView):
                         Q(client__last_name__icontains=search) |
                         Q(client__company_name__icontains=search)
                     )
+
+            if course_id:
+                try:
+                    receipts = receipts.filter(course_id=int(course_id))
+                except (ValueError, TypeError):
+                    pass
 
             if start_date:
                 start_date = datetime.strptime(start_date, "%Y-%m-%d")

@@ -8,6 +8,7 @@ from ..serializers.LeadsSerializers import *
 from accounts.models import SalesPerson, StaffProfile
 from datetime import datetime, time
 from ..utils import log_activity
+from ..notifications import create_lead_assigned_notification
 
 
 class AdminLeadsView(APIView):
@@ -123,6 +124,8 @@ class AdminLeadsView(APIView):
                 model="Lead",
                 obj_id=lead.id
             )
+            if lead.salesperson_id:
+                create_lead_assigned_notification(lead, assigned_by=request.user)
             return Response({
                 "status": "1",
                 "message": "Lead created successfully"
@@ -152,10 +155,11 @@ class AdminLeadDetailView(APIView):
 
     def patch(self, request, pk):
         lead = self.get_object(pk)
-        old_status = lead.lead_status
-        old_label = lead.get_lead_status_display()
         if not lead:
             return Response({"status": "0", "message": "Lead not found"}, status=404)
+        old_status = lead.lead_status
+        old_label = lead.get_lead_status_display()
+        old_salesperson_id = lead.salesperson_id
         serializer = LeadSerializer(lead, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
@@ -169,6 +173,9 @@ class AdminLeadDetailView(APIView):
                     model="Lead",
                     obj_id=lead.id
                 )
+            # if admin assigned or reassigned salesperson
+            if lead.salesperson_id and lead.salesperson_id != old_salesperson_id:
+                create_lead_assigned_notification(lead, assigned_by=request.user)
 
             return Response({"status": "1", "message": "Lead updated successfully"})
         return Response({"status": "0", "message": "Update failed", "errors": serializer.errors}, status=400)
@@ -206,7 +213,17 @@ class AssignLeadsToSalespersonView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
         leads = Lead.objects.filter(id__in=lead_ids, lead_type="assigned_lead")
+        newly_assigned_ids = list(
+            leads.exclude(salesperson=salesperson).values_list("id", flat=True)
+        )
         updated_count = leads.update(salesperson=salesperson)
+
+        if newly_assigned_ids:
+            assigned_leads = Lead.objects.filter(id__in=newly_assigned_ids).select_related(
+                "salesperson", "salesperson__assigned_staff__user", "course", "location", "lead_source"
+            )
+            for assigned_lead in assigned_leads:
+                create_lead_assigned_notification(assigned_lead, assigned_by=request.user)
 
         return Response({
             "status": "1",
@@ -308,6 +325,8 @@ class LeadActivityLogView(APIView):
                 model="Lead",
                 obj_id=lead.id
             )
+            if lead.salesperson_id:
+                create_lead_assigned_notification(lead, assigned_by=request.user)
             return Response({
                 "status": "1",
                 "message": "Lead created successfully"
@@ -336,10 +355,11 @@ class AdminLeadDetailView(APIView):
 
     def patch(self, request, pk):
         lead = self.get_object(pk)
-        old_status = lead.lead_status
-        old_label = lead.get_lead_status_display()
         if not lead:
             return Response({"status": "0", "message": "Lead not found"}, status=404)
+        old_status = lead.lead_status
+        old_label = lead.get_lead_status_display()
+        old_salesperson_id = lead.salesperson_id
         serializer = LeadSerializer(lead, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
@@ -353,6 +373,9 @@ class AdminLeadDetailView(APIView):
                     model="Lead",
                     obj_id=lead.id
                 )
+            # if admin assigned or reassigned salesperson
+            if lead.salesperson_id and lead.salesperson_id != old_salesperson_id:
+                create_lead_assigned_notification(lead, assigned_by=request.user)
 
             return Response({"status": "1", "message": "Lead updated successfully"})
         return Response({"status": "0", "message": "Update failed", "errors": serializer.errors}, status=400)
@@ -389,7 +412,17 @@ class AssignLeadsToSalespersonView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
         leads = Lead.objects.filter(id__in=lead_ids, lead_type="assigned_lead")
+        newly_assigned_ids = list(
+            leads.exclude(salesperson=salesperson).values_list("id", flat=True)
+        )
         updated_count = leads.update(salesperson=salesperson)
+
+        if newly_assigned_ids:
+            assigned_leads = Lead.objects.filter(id__in=newly_assigned_ids).select_related(
+                "salesperson", "salesperson__assigned_staff__user", "course", "location", "lead_source"
+            )
+            for assigned_lead in assigned_leads:
+                create_lead_assigned_notification(assigned_lead, assigned_by=request.user)
 
         return Response({
             "status": "1",
@@ -541,10 +574,16 @@ def get_academic_dashboard_data(request, leads):
 
     course = request.query_params.get("course")
     salesperson = request.query_params.get("salesperson")
+    lead_category = request.query_params.get("lead_category")
     name = request.query_params.get("name")
 
     start_date = request.query_params.get("start_date")
     end_date = request.query_params.get("end_date")
+
+    if lead_category:
+        leads = leads.filter(
+            lead_category=lead_category.strip().lower()
+        )
 
     if course:
         leads = leads.filter(
@@ -787,14 +826,13 @@ class AdminAcademicDashboardView(APIView):
     def get(self, request):
 
         # --------------------------------------------
-        # ALL ACADEMIC / INTERN LEADS
+        # ALL LEADS (CLIENT + INTERN + OTHERS)
         # --------------------------------------------
 
-        leads = Lead.objects.filter(
-            lead_category="intern"
-        ).select_related(
+        leads = Lead.objects.all().select_related(
             "course",
-            "salesperson"
+            "salesperson",
+            "lead_source"
         )
 
         result, error_response = get_academic_dashboard_data(
@@ -874,15 +912,15 @@ class StaffAcademicDashboardView(SalesPersonBaseView, APIView):
             )
 
         # --------------------------------------------
-        # ONLY THIS SALESPERSON'S INTERN LEADS
+        # ALL THIS SALESPERSON'S LEADS (CLIENT + INTERN + OTHERS)
         # --------------------------------------------
 
         leads = Lead.objects.filter(
-            salesperson=salesperson,
-            lead_category="intern"
+            salesperson=salesperson
         ).select_related(
             "course",
-            "salesperson"
+            "salesperson",
+            "lead_source"
         )
 
         result, error_response = get_academic_dashboard_data(

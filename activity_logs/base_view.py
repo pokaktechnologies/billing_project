@@ -1,9 +1,17 @@
 # core/base_view.py
 
 from rest_framework.views import APIView
+from rest_framework.generics import GenericAPIView
+from rest_framework.viewsets import ModelViewSet
 from .utils import set_current_user
 
-class BaseAPIView(APIView):
+
+class _CurrentUserMixin:
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        finally:
+            set_current_user(None)
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
@@ -12,26 +20,13 @@ class BaseAPIView(APIView):
             set_current_user(request.user)
 
 
+class BaseAPIView(_CurrentUserMixin, APIView):
+    pass
 
 
-from rest_framework.generics import GenericAPIView
-
-class BaseGenericAPIView(GenericAPIView):
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-
-        if request.user and request.user.is_authenticated:
-            set_current_user(request.user)
+class BaseGenericAPIView(_CurrentUserMixin, GenericAPIView):
+    pass
 
 
-
-from rest_framework.viewsets import ModelViewSet
-
-class BaseModelViewSet(ModelViewSet):
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-
-        if request.user and request.user.is_authenticated:
-            set_current_user(request.user)
+class BaseModelViewSet(_CurrentUserMixin, ModelViewSet):
+    pass

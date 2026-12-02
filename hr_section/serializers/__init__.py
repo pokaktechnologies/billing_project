@@ -45,6 +45,27 @@ from .hr_policy import (
     HRPolicyPointWriteSerializer,
     create_policy_sections,
 )
+from .asset_management import (
+    AssetAssignmentSerializer,
+    CompanyAssetListSerializer,
+    CompanyAssetDetailSerializer,
+    CompanyAssetWriteSerializer,
+    AssetAssignSerializer,
+    AssetReturnSerializer,
+)
+from .exit_management import (
+    ExitHandoverSerializer,
+    ExitRequestListSerializer,
+    ExitRequestDetailSerializer,
+    ExitRequestCreateSerializer,
+    ExitRequestUpdateSerializer,
+    ExitReviewSerializer,
+    ExitWithdrawSerializer,
+    ExitAssetClearanceSerializer,
+    ExitSettlementSerializer,
+    ExitCertificateIssueSerializer,
+    ExitCompleteSerializer,
+)
 
 __all__ = [
     'EnquirySerializer',
@@ -86,5 +107,22 @@ __all__ = [
     'HRPolicySubtitleWriteSerializer',
     'HRPolicyPointWriteSerializer',
     'create_policy_sections',
+    'AssetAssignmentSerializer',
+    'CompanyAssetListSerializer',
+    'CompanyAssetDetailSerializer',
+    'CompanyAssetWriteSerializer',
+    'AssetAssignSerializer',
+    'AssetReturnSerializer',
+    'ExitHandoverSerializer',
+    'ExitRequestListSerializer',
+    'ExitRequestDetailSerializer',
+    'ExitRequestCreateSerializer',
+    'ExitRequestUpdateSerializer',
+    'ExitReviewSerializer',
+    'ExitWithdrawSerializer',
+    'ExitAssetClearanceSerializer',
+    'ExitSettlementSerializer',
+    'ExitCertificateIssueSerializer',
+    'ExitCompleteSerializer',
 ]
 

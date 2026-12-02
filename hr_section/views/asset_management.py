@@ -86,6 +86,33 @@ class CompanyAssetListCreateView(generics.ListCreateAPIView):
         )
 
 
+class CompanyAssetCodeGeneratorView(APIView):
+    """GET /hr/assets/generate-code/ — Generate the next human-readable asset code."""
+
+    permission_classes = ASSET_PERMISSIONS
+    required_module = "hr_asset_management"
+
+    def get(self, request):
+        prefix = "AST-"
+        latest_number = 1000
+
+        for asset_code in CompanyAsset.objects.filter(
+            asset_code__startswith=prefix
+        ).values_list("asset_code", flat=True):
+            suffix = asset_code[len(prefix):]
+            if suffix.isdigit():
+                latest_number = max(latest_number, int(suffix))
+
+        return Response(
+            {
+                "status": "1",
+                "message": "Success",
+                "asset_code": f"{prefix}{latest_number + 1}",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class CompanyAssetDetailView(generics.RetrieveUpdateDestroyAPIView):
     """
     GET    /hr/assets/<pk>/  — View asset details & assignment history

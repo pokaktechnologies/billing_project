@@ -52,6 +52,7 @@ from .views import (
     HRPolicyPointDetailView,
     HrPendingDashboardAPIView,
     CompanyAssetListCreateView,
+    CompanyAssetCodeGeneratorView,
     CompanyAssetDetailView,
     CompanyAssetAssignView,
     AssetAssignmentReturnView,
@@ -142,6 +143,7 @@ urlpatterns = [
     path('pending-dashboard/', HrPendingDashboardAPIView.as_view(), name='hr_pending_dashboard'),
 
     # Asset Management
+    path('assets/generate-code/', CompanyAssetCodeGeneratorView.as_view(), name='hr-asset-generate-code'),
     path('assets/', CompanyAssetListCreateView.as_view(), name='hr-asset-list-create'),
     path('assets/<int:pk>/', CompanyAssetDetailView.as_view(), name='hr-asset-detail'),
     path('assets/<int:pk>/assign/', CompanyAssetAssignView.as_view(), name='hr-asset-assign'),

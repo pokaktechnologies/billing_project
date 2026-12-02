@@ -80,18 +80,36 @@ class CompanyAssetListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         asset = serializer.save()
         detail = _asset_detail_queryset().get(pk=asset.pk)
-        response_data = CompanyAssetDetailSerializer(
-            detail, context=self.get_serializer_context()
-        ).data
+        return Response(
+            CompanyAssetDetailSerializer(detail, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CompanyAssetCodeGeneratorView(APIView):
+    """GET /hr/assets/generate-code/ — Generate the next human-readable asset code."""
+
+    permission_classes = ASSET_PERMISSIONS
+    required_module = "hr_asset_management"
+
+    def get(self, request):
+        prefix = "AST-"
+        latest_number = 1000
+
+        for asset_code in CompanyAsset.objects.filter(
+            asset_code__startswith=prefix
+        ).values_list("asset_code", flat=True):
+            suffix = asset_code[len(prefix):]
+            if suffix.isdigit():
+                latest_number = max(latest_number, int(suffix))
+
         return Response(
             {
                 "status": "1",
-                "message": "Asset created successfully",
-                "asset_id": detail.pk,
-                "asset_code": detail.asset_code,
-                "data": response_data,
+                "message": "Success",
+                "asset_code": f"{prefix}{latest_number + 1}",
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_200_OK,
         )
 
 
@@ -177,17 +195,7 @@ class CompanyAssetAssignView(APIView):
         assignment = AssetAssignment.objects.select_related(
             "asset", "staff__user", "staff__job_detail", "assigned_by"
         ).get(pk=assignment.pk)
-        response_data = AssetAssignmentSerializer(assignment).data
-        return Response(
-            {
-                "status": "1",
-                "message": "Asset assigned successfully",
-                "asset_id": assignment.asset_id,
-                "assignment_id": assignment.id,
-                "data": response_data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
+        return Response(AssetAssignmentSerializer(assignment).data, status=status.HTTP_201_CREATED)
 
 
 class AssetAssignmentReturnView(APIView):

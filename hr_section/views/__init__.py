@@ -62,6 +62,7 @@ from .hr_policy import (
 from .pending_dashboard import HrPendingDashboardAPIView
 from .asset_management import (
     CompanyAssetListCreateView,
+    CompanyAssetCodeGeneratorView,
     CompanyAssetDetailView,
     CompanyAssetAssignView,
     AssetAssignmentReturnView,
@@ -135,6 +136,7 @@ __all__ = [
     'HRPolicyPointDetailView',
     'HrPendingDashboardAPIView',
     'CompanyAssetListCreateView',
+    'CompanyAssetCodeGeneratorView',
     'CompanyAssetDetailView',
     'CompanyAssetAssignView',
     'AssetAssignmentReturnView',

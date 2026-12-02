@@ -1,17 +1,20 @@
 from rest_framework import generics, permissions, views
 from rest_framework.response import Response
 from rest_framework import status
+from django.conf import settings
 from django.utils import timezone
 from django.core.mail import EmailMessage
 from django.http import HttpResponse
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import IsAuthenticated
 from django.utils.dateparse import parse_date
 from activity_logs.base_view import BaseAPIView, BaseGenericAPIView
 from accounts.services.pagination import paginate_response, api_response
 from internship.models import Student
-from .models import Certificate, CertificateHistory
+from .models import Certificate, CertificateHistory, CertificateRecord
 from .serializers import (
     CertificateSerializer, 
+    CertificateSendSerializer,
     ManagementStaffSignatureSerializer, 
     PublicCertificateRequestSerializer,
     CertificateHistorySerializer
@@ -20,6 +23,7 @@ from accounts.permissions import HasModulePermission
 from accounts.models import JobDetail, StaffProfile, CustomUser  # Import here to avoid circular imports
 import base64
 import logging
+import re
 from django.db.models import Q
 
 logger = logging.getLogger(__name__)
@@ -125,33 +129,81 @@ class CertificateDataView(views.APIView):
 class CertificateSendView(BaseAPIView):
     permission_classes = [HasModulePermission]
     required_module = 'certificate'
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, pk):
         try:
-            certificate = Certificate.objects.get(pk=pk)
-            if certificate.status != 'Issued':
-                return Response({"error": "Only issued certificates can be sent"}, status=status.HTTP_400_BAD_REQUEST)
-            email = request.data.get('email', certificate.email)
-            pdf_data = request.data.get('pdf_data')
-            if not pdf_data:
-                return Response({"error": "PDF data is required"}, status=status.HTTP_400_BAD_REQUEST)
-
-            pdf_binary = base64.b64decode(pdf_data)
-            email_msg = EmailMessage(
-                subject=f"Certificate for {certificate.full_name}",
-                body=f"Dear {certificate.full_name},\n\nPlease find your certificate attached.\n\nBest regards,\nPokak Billing Team",
-                from_email='from@example.com',
-                to=[email],
-            )
-            email_msg.attach('certificate.pdf', pdf_binary, 'application/pdf')
-            email_msg.send()
-
-            return Response({"message": "Certificate sent successfully", "certificate_id": pk})
-        except Certificate.DoesNotExist:
+            certificate = CertificateRecord.objects.select_related('user__user').get(pk=pk)
+        except CertificateRecord.DoesNotExist:
             return Response({"error": "Certificate not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = CertificateSendSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        validated = serializer.validated_data
+        linked_email = (
+            certificate.user.user.email
+            if certificate.user and getattr(certificate.user, 'user', None)
+            else None
+        )
+        recipient_email = validated.get('email') or linked_email
+
+        if not recipient_email:
+            return Response(
+                {"error": "Recipient email is required for this certificate."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        subject = validated.get('subject') or (
+            f"{certificate.certificate_type} Certificate - {certificate.full_name}"
+        )
+        cert_ref = (
+            f" (Certificate No: {certificate.certificate_number})"
+            if certificate.certificate_number
+            else ""
+        )
+        body = validated.get('message') or (
+            f"Dear {certificate.full_name},\n\n"
+            f"Please find attached your {certificate.certificate_type} certificate{cert_ref}.\n\n"
+            f"Best regards,\nPokak Billing Team"
+        )
+
+        safe_name = re.sub(
+            r'[^A-Za-z0-9._-]',
+            '_',
+            certificate.certificate_number or f"certificate_{certificate.pk}",
+        )
+        filename = f"{safe_name}.pdf"
+        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', None) or getattr(
+            settings, 'EMAIL_HOST_USER', None
+        )
+
+        try:
+            email_msg = EmailMessage(
+                subject=subject,
+                body=body,
+                from_email=from_email,
+                to=[recipient_email],
+            )
+            email_msg.attach(filename, validated['pdf_bytes'], 'application/pdf')
+            email_msg.send(fail_silently=False)
+
+            return Response(
+                {
+                    "message": "Certificate sent successfully",
+                    "certificate_id": certificate.pk,
+                    "certificate_number": certificate.certificate_number,
+                    "email": recipient_email,
+                },
+                status=status.HTTP_200_OK,
+            )
         except Exception as e:
             logger.error(f"Error sending certificate {pk}: {str(e)}")
-            return Response({"error": f"Failed to send email: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response(
+                {"error": f"Failed to send email: {str(e)}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
 class CertificateDownloadView(BaseAPIView):
     permission_classes = [HasModulePermission]

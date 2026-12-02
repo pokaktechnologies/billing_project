@@ -1,4 +1,5 @@
 from rest_framework import serializers
+import base64
 
 from internship.models import Student
 from .models import Certificate, CertificateHistory
@@ -213,3 +214,33 @@ class EligibleStaffSerializer(serializers.ModelSerializer):
 
     def get_role(self, obj):
         return getattr(obj.job_detail, 'role', None)
+
+
+class CertificateSendSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=False, allow_blank=False)
+    subject = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    message = serializers.CharField(required=False, allow_blank=True)
+    pdf = serializers.FileField(required=False)
+    pdf_data = serializers.CharField(required=False, allow_blank=False)
+
+    def validate(self, attrs):
+        pdf = attrs.get("pdf")
+        pdf_data = attrs.get("pdf_data")
+
+        if not pdf and not pdf_data:
+            raise serializers.ValidationError(
+                "Either 'pdf' file or 'pdf_data' (base64) is required."
+            )
+
+        if pdf_data:
+            raw = pdf_data.split(",", 1)[1] if "," in pdf_data else pdf_data
+            try:
+                attrs["pdf_bytes"] = base64.b64decode(raw, validate=True)
+            except Exception:
+                raise serializers.ValidationError(
+                    {"pdf_data": "Invalid base64-encoded PDF data."}
+                )
+        else:
+            attrs["pdf_bytes"] = pdf.read()
+
+        return attrs

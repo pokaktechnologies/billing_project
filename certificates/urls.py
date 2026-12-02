@@ -29,6 +29,7 @@ urlpatterns = [
         # Certificate
     path('certificates/', views.CertificateListCreateAPIView.as_view()),
     path('certificates/<int:pk>/', views.CertificateDetailAPIView.as_view()),
+    path('certificates/<int:pk>/send/', views.CertificateSendView.as_view(), name='certificate-send'),
     path('certificates/number-preview/', views.CertificateNumberPreviewView.as_view()),
 
     # Signatory

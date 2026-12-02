@@ -80,8 +80,17 @@ class CompanyAssetListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         asset = serializer.save()
         detail = _asset_detail_queryset().get(pk=asset.pk)
+        response_data = CompanyAssetDetailSerializer(
+            detail, context=self.get_serializer_context()
+        ).data
         return Response(
-            CompanyAssetDetailSerializer(detail, context=self.get_serializer_context()).data,
+            {
+                "status": "1",
+                "message": "Asset created successfully",
+                "asset_id": detail.pk,
+                "asset_code": detail.asset_code,
+                "data": response_data,
+            },
             status=status.HTTP_201_CREATED,
         )
 
@@ -168,7 +177,17 @@ class CompanyAssetAssignView(APIView):
         assignment = AssetAssignment.objects.select_related(
             "asset", "staff__user", "staff__job_detail", "assigned_by"
         ).get(pk=assignment.pk)
-        return Response(AssetAssignmentSerializer(assignment).data, status=status.HTTP_201_CREATED)
+        response_data = AssetAssignmentSerializer(assignment).data
+        return Response(
+            {
+                "status": "1",
+                "message": "Asset assigned successfully",
+                "asset_id": assignment.asset_id,
+                "assignment_id": assignment.id,
+                "data": response_data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class AssetAssignmentReturnView(APIView):

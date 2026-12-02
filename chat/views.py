@@ -116,6 +116,31 @@ class MessageViewSet(viewsets.ViewSet):
 
 
 
+    def destroy(self, request, room_id=None, message_id=None):
+        room = get_object_or_404(
+            ChatRoom, id=room_id, participants=request.user
+        )
+        message = get_object_or_404(Message, id=message_id, room=room)
+
+        if message.sender_id != request.user.id:
+            return Response(
+                {"error": "You can delete only your own messages."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        message_id_to_delete = message.id
+        message.delete()
+
+        return Response(
+            {
+                "detail": "Message deleted successfully.",
+                "message_id": message_id_to_delete,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+
 
 class UnreadMessageCountAPIView(APIView):
     permission_classes = [IsAuthenticated]

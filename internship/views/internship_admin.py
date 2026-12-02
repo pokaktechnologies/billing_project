@@ -1038,16 +1038,30 @@ class StudentCountAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        total_students = Student.objects.count()
-        active_students = Student.objects.filter(status='active').count()
-        inactive_students = Student.objects.filter(status='inactive').count()
-        completed_students = Student.objects.filter(status='completed').count()
+        # total_students = Student.objects.count()
+        # active_students = Student.objects.filter(status='active').count()
+        # inactive_students = Student.objects.filter(status='inactive').count()
+        # completed_students = Student.objects.filter(status='completed').count()
+
+        staff_profile = getattr(request.user, "staff_profile", None)
+        faculty = getattr(staff_profile, "faculty_profile", None)
+
+        if faculty:
+            students = Student.objects.filter(
+                enrollments__batch__faculties=faculty
+            ).distinct()
+        else:
+            students = Student.objects.none()
 
         return Response({
-            'total_students': total_students,
-            'active_students': active_students,
-            'inactive_students': inactive_students,
-            'completed_students': completed_students,
+            # 'total_students': total_students,
+            # 'active_students': active_students,
+            # 'inactive_students': inactive_students,
+            # 'completed_students': completed_students,
+            "total_students": students.count(),
+            "active_students": students.filter(status="active").count(),
+            "inactive_students": students.filter(status="inactive").count(),
+            "completed_students": students.filter(status="completed").count(),
         })
 
 

@@ -130,12 +130,21 @@ class StudentListAPIView(APIView):
         status = request.query_params.get("status")
         batch_id = request.query_params.get("batch")
 
+        staff_profile = getattr(request.user, "staff_profile", None)
+        faculty = getattr(staff_profile, "faculty_profile", None)
+
         qs = Student.objects.select_related(
             "profile__user",
             "course",
             "batch",
             "center"
         ).order_by("-created_at", "-id")
+        
+
+        if faculty:
+            qs = qs.filter(enrollments__batch__faculties=faculty)
+        else:
+            qs = qs.none()
 
         # batch filter
         if batch_id:

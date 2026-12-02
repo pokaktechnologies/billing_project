@@ -160,12 +160,7 @@ class LeadSerializer(serializers.ModelSerializer):
         # ----------------------------------------
         # PRIORITY STATUS VALIDATION
         # ----------------------------------------
-
-        if category != 'intern' and priority_status:
-            raise serializers.ValidationError({
-                'priority_status':
-                    'Priority status can only be used for Intern leads.'
-            })
+        # Priority status is supported for both Client and Intern leads.
 
         # ----------------------------------------
         # COURSE VALIDATION
@@ -498,22 +493,30 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
         allow_null=True
     )
 
+    lead_category_display = serializers.SerializerMethodField()
     priority_status_display = serializers.SerializerMethodField()
     lead_status_display = serializers.SerializerMethodField()
+    salesperson_name = serializers.SerializerMethodField()
+    lead_source_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Lead
         fields = [
             'id',
             'lead_number',
+            'lead_category',
+            'lead_category_display',
             'name',
             'phone',
             'email',
+            'company',
+            'project_requirement',
             'qualification',
             'add_on_course_attended',
             'expected_starting_date',
             'course',
             'course_name',
+            'hours',
             'course_enquiry',
             'call_count',
             'next_call_followup_date',
@@ -523,10 +526,14 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
             'lead_status_display',
             'lead_date',
             'salesperson',
-            "lead_source",
-            "notes",
-            "phone",
+            'salesperson_name',
+            'lead_source',
+            'lead_source_name',
+            'notes',
         ]
+
+    def get_lead_category_display(self, obj):
+        return obj.get_lead_category_display()
 
     def get_priority_status_display(self, obj):
         if not obj.priority_status:
@@ -536,6 +543,16 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
 
     def get_lead_status_display(self, obj):
         return obj.get_lead_status_display()
+
+    def get_salesperson_name(self, obj):
+        if obj.salesperson:
+            return f"{obj.salesperson.first_name} {obj.salesperson.last_name or ''}".strip()
+        return None
+
+    def get_lead_source_name(self, obj):
+        if obj.lead_source_id and obj.lead_source:
+            return obj.lead_source.name
+        return None
 
 
 

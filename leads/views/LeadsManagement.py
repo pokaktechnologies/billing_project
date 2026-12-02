@@ -574,10 +574,16 @@ def get_academic_dashboard_data(request, leads):
 
     course = request.query_params.get("course")
     salesperson = request.query_params.get("salesperson")
+    lead_category = request.query_params.get("lead_category")
     name = request.query_params.get("name")
 
     start_date = request.query_params.get("start_date")
     end_date = request.query_params.get("end_date")
+
+    if lead_category:
+        leads = leads.filter(
+            lead_category=lead_category.strip().lower()
+        )
 
     if course:
         leads = leads.filter(
@@ -820,14 +826,13 @@ class AdminAcademicDashboardView(APIView):
     def get(self, request):
 
         # --------------------------------------------
-        # ALL ACADEMIC / INTERN LEADS
+        # ALL LEADS (CLIENT + INTERN + OTHERS)
         # --------------------------------------------
 
-        leads = Lead.objects.filter(
-            lead_category="intern"
-        ).select_related(
+        leads = Lead.objects.all().select_related(
             "course",
-            "salesperson"
+            "salesperson",
+            "lead_source"
         )
 
         result, error_response = get_academic_dashboard_data(
@@ -907,15 +912,15 @@ class StaffAcademicDashboardView(SalesPersonBaseView, APIView):
             )
 
         # --------------------------------------------
-        # ONLY THIS SALESPERSON'S INTERN LEADS
+        # ALL THIS SALESPERSON'S LEADS (CLIENT + INTERN + OTHERS)
         # --------------------------------------------
 
         leads = Lead.objects.filter(
-            salesperson=salesperson,
-            lead_category="intern"
+            salesperson=salesperson
         ).select_related(
             "course",
-            "salesperson"
+            "salesperson",
+            "lead_source"
         )
 
         result, error_response = get_academic_dashboard_data(

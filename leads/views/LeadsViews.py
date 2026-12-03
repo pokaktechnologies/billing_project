@@ -17,7 +17,7 @@ from attendance.serializers import DailyAttendanceSessionDetailSerializer
 
 from ..models import *
 from ..serializers.LeadsSerializers import *
-from ..utils import log_activity
+from ..utils import log_activity, get_leads_count_summary
 from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
 
@@ -115,6 +115,9 @@ class StaffLeadView(APIView):
                 return Response({"status": "0", "message": "Invalid end_date format"}, status=400)
 
             
+        # Count summary before follow-up join annotations
+        summary = get_leads_count_summary(leads)
+
         today = timezone.localdate()
         leads = leads.annotate(
             this_month_followup_count=Count(
@@ -140,6 +143,7 @@ class StaffLeadView(APIView):
             return paginator.get_paginated_response({
                 "status": "1",
                 "message": "success",
+                "summary": summary,
                 "data": serializer.data
             })
         
@@ -148,6 +152,7 @@ class StaffLeadView(APIView):
         return Response({
             "status": "1",
             "message": "success",
+            "summary": summary,
             "data": serializer.data
         })
 

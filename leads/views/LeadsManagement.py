@@ -7,7 +7,7 @@ from ..views.LeadsViews import SalesPersonBaseView
 from ..serializers.LeadsSerializers import *
 from accounts.models import SalesPerson, StaffProfile
 from datetime import datetime, time
-from ..utils import log_activity
+from ..utils import log_activity, get_leads_count_summary
 from ..notifications import create_lead_assigned_notification
 
 
@@ -103,12 +103,16 @@ class AdminLeadsView(APIView):
 
         leads = leads.order_by(order_field)
 
+        # Count summary on filtered leads
+        summary = get_leads_count_summary(leads)
+
         # Serialize
         serializer = LeadSerializerListDisplay(leads, many=True)
 
         return Response({
             "status": "1",
             "message": "success",
+            "summary": summary,
             "data": serializer.data
         }, status=status.HTTP_200_OK)
 

@@ -1298,6 +1298,13 @@ class AdmissionsReportListAPIView(APIView):
                 queryset = queryset.filter(enrollments__course_id=int(course_param))
             except (ValueError, TypeError):
                 return Response({"detail": f"Invalid course filter '{course_param}'."}, status=400)
+            
+
+        learning_type = request.query_params.get("learning_type")
+        if learning_type:
+            queryset = queryset.filter(
+                enrollments__learning_type=learning_type
+            )
 
         # Date filters
         start_date_str = request.query_params.get("start_date")
@@ -1396,6 +1403,12 @@ class RegistrationsReportListAPIView(APIView):
                 queryset = queryset.filter(course_id=int(course_param))
             except (ValueError, TypeError):
                 return Response({"detail": f"Invalid course filter '{course_param}'."}, status=400)
+
+        learning_type = request.query_params.get("learning_type")
+        if learning_type:
+            queryset = queryset.filter(
+                enrollments__learning_type=learning_type
+            )
 
         # Date filters
         start_date_str = request.query_params.get("start_date")

@@ -274,6 +274,12 @@ class StudentListCreateAPIView(generics.ListCreateAPIView):
                 enrollments__batch_id=batch
             )
 
+        learning_type = self.request.query_params.get("learning_type")
+        if learning_type:
+            qs = qs.filter(
+                enrollments__learning_type=learning_type
+            )
+
         return qs.order_by("-created_at", "-id")
     
     def create(self, request, *args, **kwargs):
@@ -1063,6 +1069,19 @@ class StudentCountAPIView(APIView):
             "inactive_students": students.filter(status="inactive").count(),
             "completed_students": students.filter(status="completed").count(),
         })
+
+
+class StudentManageCountAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        counts = Student.objects.aggregate(
+            total_students=Count("id"),
+            active_students=Count("id", filter=Q(status="active")),
+            inactive_students=Count("id", filter=Q(status="inactive")),
+            completed_students=Count("id", filter=Q(status="completed")),
+        )
+        return Response(counts)
 
 
 class AvailableFacultyListAPIView(generics.ListAPIView):

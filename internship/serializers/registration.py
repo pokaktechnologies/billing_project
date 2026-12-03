@@ -32,6 +32,7 @@ class StudentRegistrationReportSerializer(serializers.ModelSerializer):
     start_date = serializers.DateField(source="batch.start_date", format="%Y-%m-%d", read_only=True)
     enrollment_learning_type = serializers.CharField(source="learning_type", read_only=True)
 
+    is_converted = serializers.SerializerMethodField()
 
 
     class Meta:
@@ -61,7 +62,7 @@ class StudentRegistrationReportSerializer(serializers.ModelSerializer):
             "batch_end_date",
             "payment_status",
             "student_status",
-
+            "is_converted",
         ]
 
     def get_enrollment_id(self, obj):
@@ -184,3 +185,64 @@ class StudentRegistrationReportSerializer(serializers.ModelSerializer):
             return "Paid"
 
         return "Partial"
+
+
+
+    def get_is_converted(self, obj):
+        return any(
+            application.is_converted
+            for application in obj.student.converted_applications.all()
+        )
+
+
+
+
+class ConvertedStudentRegistrationSerializer(serializers.Serializer):
+    """Serializes a converted application using the registration response shape."""
+
+    def to_representation(self, application):
+        student = application.converted_students
+        center = student.center
+        counsellor = student.councellor
+        course = application.course
+
+        return {
+            "id": None,
+            "enrollment_id": None,
+            "student_id": student.id,
+            "course_id": course.id if course else None,
+            "user_id": student.profile.user_id,
+            "student_code": student.student_id,
+            "student_name": student.get_full_name(),
+            "registration_date": application.created_at.date().isoformat(),
+            "phone_number": student.profile.phone_number,
+            "place": center.address if center else None,
+            "counsellor": (
+                {
+                    "id": counsellor.id,
+                    "name": counsellor.get_full_name(),
+                }
+                if counsellor else None
+            ),
+            "course": course.title if course else None,
+            "enrollment_learning_type": None,
+            "start_date": (
+                student.start_date.isoformat()
+                if student.start_date else None
+            ),
+            "center": center.name if center else None,
+            "duration": None,
+            "course_fee": (
+                float(course.total_fee)
+                if course and course.total_fee is not None
+                else None
+            ),
+            "paid_amount": None,
+            "balance": None,
+            "second_payment": None,
+            "third_payment": None,
+            "batch_end_date": None,
+            "payment_status": None,
+            "student_status": student.status,
+            "is_converted": True,
+        }

@@ -51,6 +51,7 @@ from .dashboard import (
 )
 from .hr_policy import (
     HRPolicyViewSet,
+    HRPolicyCodeGeneratorView,
     HRPolicySectionCreateView,
     HRPolicySectionDetailView,
     HRPolicySubtitleCreateView,
@@ -127,6 +128,7 @@ __all__ = [
     'HrDashboardStaffMilestonesAPIView',
     'HrDashboardStaffBirthdaysAPIView',
     'HRPolicyViewSet',
+    'HRPolicyCodeGeneratorView',
     'HRPolicySectionCreateView',
     'HRPolicySectionDetailView',
     'HRPolicySubtitleCreateView',

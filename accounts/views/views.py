@@ -2282,12 +2282,22 @@ class ReceiptView(BaseAPIView):
         client_id = request.query_params.get('client_id')
         intern_id = request.query_params.get('intern_id')
         course_id = request.query_params.get('course') or request.query_params.get('course_id')
+        center_id = request.query_params.get('center') or request.query_params.get('center_id')
         search = request.query_params.get('search')
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
 
         if rec_id:
-            receipt = get_object_or_404(ReceiptModel, id=rec_id)
+            receipt = get_object_or_404(
+                ReceiptModel.objects.select_related(
+                    'intern__user',
+                    'intern__student_profile__center',
+                    'course',
+                    'client',
+                    'invoice',
+                ),
+                id=rec_id,
+            )
             serializer = ReceiptSerializer(receipt)
             return Response({
                 'Status': '1',
@@ -2295,7 +2305,13 @@ class ReceiptView(BaseAPIView):
                 'Data': [serializer.data] 
             })
         else:
-            receipts = ReceiptModel.objects.all().order_by('-created_at')
+            receipts = ReceiptModel.objects.select_related(
+                'intern__user',
+                'intern__student_profile__center',
+                'course',
+                'client',
+                'invoice',
+            ).order_by('-created_at')
 
             if receipt_type:
                 receipts = receipts.filter(receipt_type=receipt_type)
@@ -2322,6 +2338,12 @@ class ReceiptView(BaseAPIView):
             if course_id:
                 try:
                     receipts = receipts.filter(course_id=int(course_id))
+                except (ValueError, TypeError):
+                    pass
+
+            if center_id:
+                try:
+                    receipts = receipts.filter(intern__student_profile__center_id=int(center_id))
                 except (ValueError, TypeError):
                     pass
 
@@ -3629,14 +3651,17 @@ class InvoiceAPI(BaseAPIView):
         invoice_type = request.query_params.get('type')
         client_id = request.query_params.get('client_id')
         intern_id = request.query_params.get('intern_id')
+        center_id = request.query_params.get('center') or request.query_params.get('center_id')
         search = request.query_params.get('search')
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
 
-        if request.user.is_superuser:
-            qs = InvoiceModel.objects.all()
-        else:
-            qs = InvoiceModel.objects.all()
+        qs = InvoiceModel.objects.select_related(
+            'intern__user',
+            'intern__student_profile__center',
+            'client',
+            'course',
+        ).all()
 
         if invoice_type:
             qs = qs.filter(invoice_type=invoice_type)
@@ -3660,6 +3685,11 @@ class InvoiceAPI(BaseAPIView):
                     Q(client__company_name__icontains=search)
                 )
 
+        if center_id:
+            try:
+                qs = qs.filter(intern__student_profile__center_id=int(center_id))
+            except (ValueError, TypeError):
+                pass
 
         if start_date:
             start_date = datetime.strptime(start_date, "%Y-%m-%d")

@@ -889,6 +889,13 @@ def get_filtered_students(params, center=None):
             enrollments__batch__faculties__id=faculty_id
         )
 
+    learning_type = (params.get("learning_type") or "").strip().lower()
+    if learning_type:
+        if learning_type in ("unassigned", "null"):
+            queryset = queryset.filter(enrollments__learning_type__isnull=True)
+        else:
+            queryset = queryset.filter(enrollments__learning_type=learning_type)
+
     date_from = params.get("date_from")
     date_to = params.get("date_to")
 
@@ -938,6 +945,12 @@ def get_filtered_students(params, center=None):
         enrollment_queryset = enrollment_queryset.filter(
             batch__faculties__id=faculty_id
         )
+
+    if learning_type:
+        if learning_type in ("unassigned", "null"):
+            enrollment_queryset = enrollment_queryset.filter(learning_type__isnull=True)
+        else:
+            enrollment_queryset = enrollment_queryset.filter(learning_type=learning_type)
 
     if d_from and d_to:
         enrollment_queryset = enrollment_queryset.filter(

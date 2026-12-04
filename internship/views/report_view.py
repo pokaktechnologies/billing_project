@@ -1,4 +1,4 @@
-from datetime import timedelta, datetime, time
+from datetime import date, timedelta, datetime, time
 from django.utils.timezone import now, make_aware
 from django.utils.dateparse import parse_date
 from rest_framework import generics
@@ -366,6 +366,47 @@ class EnrollmentReportAPIView(generics.ListAPIView):
             )
         return queryset.order_by("-assigned_date")
 
+VALID_CENTER_LEARNING_TYPES = {"online", "offline", "recorded", "unassigned", "null"}
+
+
+def validate_center_report_params(params):
+    """Validate optional date_from, date_to, and learning_type query parameters."""
+    date_from = params.get("date_from")
+    date_to = params.get("date_to")
+    learning_type = (params.get("learning_type") or "").strip().lower()
+
+    if date_from:
+        try:
+            parse_flexible_date(date_from)
+        except ValueError:
+            return Response(
+                {"detail": f"Invalid date_from format '{date_from}'. Use YYYY-MM-DD or DD-MM-YYYY."},
+                status=400,
+            )
+
+    if date_to:
+        try:
+            parse_flexible_date(date_to)
+        except ValueError:
+            return Response(
+                {"detail": f"Invalid date_to format '{date_to}'. Use YYYY-MM-DD or DD-MM-YYYY."},
+                status=400,
+            )
+
+    if learning_type and learning_type not in VALID_CENTER_LEARNING_TYPES:
+        return Response(
+            {
+                "detail": (
+                    f"Invalid learning_type '{learning_type}'. "
+                    "Allowed values: online, offline, recorded, unassigned."
+                )
+            },
+            status=400,
+        )
+
+    return None
+
+
 class CenterReportsView(generics.ListAPIView):
 
     permission_classes = [IsAuthenticated]
@@ -373,45 +414,77 @@ class CenterReportsView(generics.ListAPIView):
     serializer_class = CenterReportsSerializer
 
     def get_queryset(self):
+        learning_type = (self.request.query_params.get("learning_type") or "").strip().lower()
+
+        if learning_type in ("unassigned", "null"):
+            lt_filter = Q(students__enrollments__learning_type__isnull=True)
+        elif learning_type:
+            lt_filter = Q(students__enrollments__learning_type=learning_type)
+        else:
+            lt_filter = Q()
 
         return Center.objects.annotate(
             total_students=Count(
                 "students",
-                distinct=True
+                filter=lt_filter,
+                distinct=True,
             ),
 
             active_students=Count(
                 "students",
-                filter=Q(students__status="active"),
-                distinct=True
+                filter=Q(students__status="active") & lt_filter,
+                distinct=True,
             ),
 
             completed_students=Count(
                 "students",
-                filter=Q(students__status="completed"),
-                distinct=True
+                filter=Q(students__status="completed") & lt_filter,
+                distinct=True,
             ),
 
             inactive_students=Count(
                 "students",
-                filter=Q(students__status="inactive"),
-                distinct=True
+                filter=Q(students__status="inactive") & lt_filter,
+                distinct=True,
+            ),
+
+            online_students=Count(
+                "students",
+                filter=Q(students__enrollments__learning_type="online") & lt_filter,
+                distinct=True,
+            ),
+
+            offline_students=Count(
+                "students",
+                filter=Q(students__enrollments__learning_type="offline") & lt_filter,
+                distinct=True,
+            ),
+
+            recorded_students=Count(
+                "students",
+                filter=Q(students__enrollments__learning_type="recorded") & lt_filter,
+                distinct=True,
             ),
 
             total_courses=Count(
                 "students__enrollments__course",
-                distinct=True
+                filter=lt_filter,
+                distinct=True,
             ),
 
             faculties=Count(
                 "students__enrollments__batch__faculties",
-                distinct=True
+                filter=lt_filter,
+                distinct=True,
             ),
         )
 
     def list(self, request, *args, **kwargs):
 
         params = request.query_params
+        error_response = validate_center_report_params(params)
+        if error_response:
+            return error_response
 
         view_type = params.get("view")
 
@@ -420,27 +493,6 @@ class CenterReportsView(generics.ListAPIView):
         # ----------------------------------
 
         if view_type == "students":
-
-            date_from = params.get("date_from")
-            date_to = params.get("date_to")
-
-            if date_from:
-                try:
-                    parse_flexible_date(date_from)
-                except ValueError:
-                    return Response(
-                        {"detail": f"Invalid date_from format '{date_from}'. Use YYYY-MM-DD or DD-MM-YYYY."},
-                        status=400
-                    )
-
-            if date_to:
-                try:
-                    parse_flexible_date(date_to)
-                except ValueError:
-                    return Response(
-                        {"detail": f"Invalid date_to format '{date_to}'. Use YYYY-MM-DD or DD-MM-YYYY."},
-                        status=400
-                    )
 
             students = get_filtered_students(params)
 
@@ -476,27 +528,9 @@ class CenterDetailReportView(generics.RetrieveAPIView):
     queryset = Center.objects.all()
 
     def retrieve(self, request, *args, **kwargs):
-        params = request.query_params
-        date_from = params.get("date_from")
-        date_to = params.get("date_to")
-
-        if date_from:
-            try:
-                parse_flexible_date(date_from)
-            except ValueError:
-                return Response(
-                    {"detail": f"Invalid date_from format '{date_from}'. Use YYYY-MM-DD or DD-MM-YYYY."},
-                    status=400
-                )
-
-        if date_to:
-            try:
-                parse_flexible_date(date_to)
-            except ValueError:
-                return Response(
-                    {"detail": f"Invalid date_to format '{date_to}'. Use YYYY-MM-DD or DD-MM-YYYY."},
-                    status=400
-                )
+        error_response = validate_center_report_params(request.query_params)
+        if error_response:
+            return error_response
 
         return super().retrieve(request, *args, **kwargs)
 

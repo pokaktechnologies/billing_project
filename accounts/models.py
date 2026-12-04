@@ -1457,7 +1457,9 @@ class ModulePermission(models.Model):
         ('classes', "Classes"),
         ('form_submissions', "Form Submissions"),
         ('internship_reports', "Internship Reports"),
-        ('admissions', "Admissions"),
+
+        # ACADEMY TEAM LEAD
+        ('admission_report', "Admission Report"),
 
         # FACULTY MANAGEMENT
         ('faculty_dashboard', "Faculty Dashboard"),

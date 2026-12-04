@@ -114,8 +114,14 @@ PARENT_MODULE_MAP = [
             "centers",
             "classes",
             "form_submissions",
-            "internship_reports",
-            "admissions"
+            "internship_reports"
+        ]
+    },
+
+    {
+        "name": "Academy Team Lead",
+        "submodules": [
+            "admission_report"
         ]
     },
 

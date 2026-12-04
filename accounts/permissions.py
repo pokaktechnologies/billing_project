@@ -181,6 +181,8 @@ PARENT_MODULE_MAP = [
         "submodules": [
             "dm_projects",
             "dm",
+            "dm_client_contract",
+            "dm_team_member",
         ]
     },
     {

@@ -8,6 +8,7 @@ class PendingWorkItemSerializer(serializers.Serializer):
     """
     id = serializers.CharField(help_text="Unique composite ID for frontend key rendering, e.g. 'proj_tasks_12'")
     record_id = serializers.IntegerField(allow_null=True, required=False, help_text="Database PK of the underlying record")
+    project_id = serializers.IntegerField(allow_null=True, required=False, help_text="Database PK of the related ProjectManagement record")
     tab = serializers.CharField(help_text="Submodule tab key")
     tab_label = serializers.CharField(help_text="Human-readable tab label")
     work_type = serializers.CharField(help_text="Machine key for specific pending work")

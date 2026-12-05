@@ -7,7 +7,7 @@ from ..views.LeadsViews import SalesPersonBaseView
 from ..serializers.LeadsSerializers import *
 from accounts.models import SalesPerson, StaffProfile
 from datetime import datetime, time
-from ..utils import log_activity, get_leads_count_summary
+from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters
 from ..notifications import create_lead_assigned_notification
 
 
@@ -29,14 +29,18 @@ class AdminLeadsView(APIView):
         end_date = request.query_params.get("end_date")               # YYYY-MM-DD
         name = request.query_params.get("name")                       # string search
         lead_status = request.query_params.get("status")
+        priority_status = request.query_params.get("priority_status") or request.query_params.get("priority")
         lead_category = request.query_params.get('lead_category')
         lead_type = request.query_params.get('lead_type')  # my_lead / assigned_lead
         course = request.query_params.get("course") 
 
 
-        # Filter by lead category
-        if lead_category:
-            leads = leads.filter(lead_category=lead_category)
+        # Filter by priority status and lead category ('all', 'student'->'intern', etc.)
+        leads = apply_lead_priority_and_category_filters(
+            leads,
+            priority_status=priority_status,
+            lead_category=lead_category,
+        )
 
         # Filter salesperson null or not null
         if salesperson_filter == "null":
@@ -584,10 +588,10 @@ def get_academic_dashboard_data(request, leads):
     start_date = request.query_params.get("start_date")
     end_date = request.query_params.get("end_date")
 
-    if lead_category:
-        leads = leads.filter(
-            lead_category=lead_category.strip().lower()
-        )
+    leads = apply_lead_priority_and_category_filters(
+        leads,
+        lead_category=lead_category,
+    )
 
     if course:
         leads = leads.filter(

@@ -317,7 +317,7 @@ class CreateStaffWithPermissionsView(BaseAPIView):
 
     def get(self, request, staff_id=None):
         department = request.query_params.get('department')
-        status = request.query_params.get('status')
+        status_filter = request.query_params.get('status')
         search = request.query_params.get('search')  # name/email/employee_id
         job_type = request.query_params.get('job_type')
         period_id = request.query_params.get('period_id')
@@ -364,9 +364,9 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             )
 
         # Filter: status
-        if status:
+        if status_filter:
             staff_users = staff_users.filter(
-                staff_profile__job_detail__status=status
+                staff_profile__job_detail__status=status_filter
             )
 
         # Filter: name/email/employee_id

@@ -711,7 +711,8 @@ class StudentPaymentListAPIView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return (
+
+        queryset = (
             StudentCourseEnrollment.objects.select_related(
                 "student__profile__user",
                 "course",
@@ -723,6 +724,83 @@ class StudentPaymentListAPIView(generics.ListAPIView):
             )
             .order_by("-id")
         )
+
+        params = self.request.query_params
+
+        search = params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(student__profile__user__first_name__icontains=search)
+                | Q(student__profile__user__last_name__icontains=search)
+                | Q(student__student_id__icontains=search)
+            )
+
+        course = params.get("course", "").strip()
+        if course:
+            try:
+                course_id = int(course)
+            except ValueError:
+                raise ValidationError({"course": "Must be a valid course ID."})
+            queryset = queryset.filter(course_id=course_id)
+
+        has_discount = params.get("has_discount", "").strip().lower()
+        if has_discount == "true":
+            queryset = queryset.filter(discount_amount__gt=0)
+        elif has_discount == "false":
+            queryset = queryset.filter(discount_amount=0)
+        elif has_discount:
+            raise ValidationError({"has_discount": "Use true or false."})
+
+        status_filter = params.get("status", "").strip().lower()
+        if status_filter and status_filter not in {"paid", "pending", "overdue"}:
+            raise ValidationError({
+                "status": "Use paid, pending, or overdue."
+            })
+
+        def parse_date_param(name):
+            value = params.get(name, "").strip()
+            if not value:
+                return None
+            try:
+                return datetime.strptime(value, "%Y-%m-%d").date()
+            except ValueError:
+                raise ValidationError({name: "Use YYYY-MM-DD format."})
+
+        due_from = parse_date_param("due_from")
+        due_to = parse_date_param("due_to")
+
+        # These values are calculated by the serializer, not stored as enrollment fields.
+        if status_filter or due_from or due_to:
+            payment_serializer = StudentPaymentSerializer()
+            today = timezone.localdate()
+            matching_ids = []
+
+            for enrollment in queryset:
+                pending_amount = Decimal(
+                    payment_serializer.get_pending_amount(enrollment)
+                )
+                next_due_date = payment_serializer.get_next_due_date(enrollment)
+
+                if status_filter == "paid" and pending_amount > 0:
+                    continue
+                if status_filter == "pending" and pending_amount <= 0:
+                    continue
+                if (
+                    status_filter == "overdue"
+                    and not (pending_amount > 0 and next_due_date and next_due_date < today)
+                ):
+                    continue
+
+                if due_from and (not next_due_date or next_due_date < due_from):
+                    continue
+                if due_to and (not next_due_date or next_due_date > due_to):
+                    continue
+
+                matching_ids.append(enrollment.id)
+
+            queryset = queryset.filter(id__in=matching_ids)
+
+        return queryset
 
 
 class StudentPaymentDetailAPIView(APIView):

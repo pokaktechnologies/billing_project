@@ -26,6 +26,32 @@ from ..serializers import (
 PERMISSIONS = [IsAuthenticated, HasModulePermission]
 
 
+class HRPolicyCodeGeneratorView(generics.GenericAPIView):
+    """GET /hr/policies/generate-code/ — Generate the next policy number."""
+
+    permission_classes = PERMISSIONS
+
+    def get(self, request):
+        prefix = "HR-POL-"
+        latest_number = 0
+
+        for policy_code in HRPolicy.objects.filter(
+            policy_code__startswith=prefix
+        ).values_list("policy_code", flat=True):
+            suffix = policy_code[len(prefix):]
+            if suffix.isdigit():
+                latest_number = max(latest_number, int(suffix))
+
+        return Response(
+            {
+                "status": "1",
+                "message": "Success",
+                "policy_code": f"{prefix}{latest_number + 1:03d}",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 def _policy_tree_queryset():
     return HRPolicy.objects.select_related('created_by').annotate(
         sections_count=Count('sections', distinct=True)

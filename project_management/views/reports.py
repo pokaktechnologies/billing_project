@@ -664,6 +664,7 @@ class ManagerWeeklyReportSummaryView(APIView):
             submitted = 0
             late = 0
             pending = 0
+            absent = 0
             employees = []
 
             # filter members who joined before this week
@@ -693,8 +694,8 @@ class ManagerWeeklyReportSummaryView(APIView):
                     ).date()
 
                     if report.submitted_at > deadline:
-                        status_text = "Late"
-                        late += 1
+                        status_text = "Absent"
+                        absent += 1
                     else:
                         status_text = "Submitted"
                         submitted += 1
@@ -703,11 +704,12 @@ class ManagerWeeklyReportSummaryView(APIView):
 
                     if timezone.now() <= deadline:
                         status_text = "Pending"
+                        pending += 1
                     else:
-                        status_text = "Not Submitted"
+                        status_text = "Absent"
+                        absent += 1
 
                     submitted_on = None
-                    pending += 1
 
                 role = ""
                 if hasattr(user, "staff_profile") and user.staff_profile:
@@ -729,6 +731,7 @@ class ManagerWeeklyReportSummaryView(APIView):
                 "submitted": submitted,
                 "late": late,
                 "pending": pending,
+                "absent": absent,
                 "employees": employees
             })
 
@@ -842,6 +845,7 @@ class ManagerMonthlyReportSummaryView(APIView):
         submitted = 0
         late = 0
         pending = 0
+        absent = 0
         employees = []
 
         # -----------------------------
@@ -866,8 +870,8 @@ class ManagerMonthlyReportSummaryView(APIView):
                 ).date()
 
                 if report.submitted_at > deadline:
-                    status_text = "Late"
-                    late += 1
+                    status_text = "Absent"
+                    absent += 1
                 else:
                     status_text = "Submitted"
                     submitted += 1
@@ -876,11 +880,12 @@ class ManagerMonthlyReportSummaryView(APIView):
 
                 if timezone.now() <= deadline:
                     status_text = "Pending"
+                    pending += 1
                 else:
-                    status_text = "Not Submitted"
+                    status_text = "Absent"
+                    absent += 1
 
                 submitted_on = None
-                pending += 1
 
             role = ""
             if hasattr(user, "staff_profile") and user.staff_profile:
@@ -904,6 +909,7 @@ class ManagerMonthlyReportSummaryView(APIView):
                 "submitted": submitted,
                 "late": late,
                 "pending": pending,
+                "absent": absent,
                 "employees": employees
             },
             status=status.HTTP_200_OK
@@ -977,6 +983,7 @@ class ManagerDailyReportSummaryView(APIView):
         submitted = 0
         late = 0
         pending = 0
+        absent = 0
         employees = []
 
         # deadline = day_end
@@ -995,7 +1002,10 @@ class ManagerDailyReportSummaryView(APIView):
                     report.submitted_at
                 ).strftime("%Y-%m-%d %H:%M:%S")
 
-                if report.submitted_at > deadline:
+                if report.submitted_at > day_end:
+                    status_text = "Absent"
+                    absent += 1
+                elif report.submitted_at > deadline:
                     status_text = "Late"
                     late += 1
                 else:
@@ -1004,13 +1014,14 @@ class ManagerDailyReportSummaryView(APIView):
 
             else:
 
-                if timezone.now() <= deadline:
+                if timezone.now() <= day_end:
                     status_text = "Pending"
+                    pending += 1
                 else:
-                    status_text = "Not Submitted"
+                    status_text = "Absent"
+                    absent += 1
 
                 submitted_on = None
-                pending += 1
 
             role = ""
             if hasattr(user, "staff_profile") and user.staff_profile:
@@ -1034,6 +1045,7 @@ class ManagerDailyReportSummaryView(APIView):
                 "submitted": submitted,
                 "late": late,
                 "pending": pending,
+                "absent": absent,
                 "employees": employees
             },
             status=status.HTTP_200_OK

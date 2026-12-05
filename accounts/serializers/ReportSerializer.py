@@ -37,6 +37,7 @@ class InvoiceReportSerializer(serializers.ModelSerializer):
     tax_rate = serializers.SerializerMethodField()
     tax_amount = serializers.SerializerMethodField()
     total_amount_without_tax = serializers.SerializerMethodField()
+    center_name = serializers.SerializerMethodField()
 
     class Meta:
         model = InvoiceModel
@@ -48,6 +49,7 @@ class InvoiceReportSerializer(serializers.ModelSerializer):
             "invoice_grand_total",
             "client_name",
             "intern_name",
+            "center_name",
             "pending_amount",
             "effective_tax_rate",
             "tax_rate",
@@ -65,6 +67,10 @@ class InvoiceReportSerializer(serializers.ModelSerializer):
         if obj.intern:
             return f"{obj.intern.user.first_name} {obj.intern.user.last_name}"
         return None
+
+    def get_center_name(self, obj):
+        center = get_intern_student_center(obj)
+        return center.name if center else None
 
     def get_pending_amount(self, obj):
         receipt = ReceiptModel.objects.filter(invoice=obj).aggregate(

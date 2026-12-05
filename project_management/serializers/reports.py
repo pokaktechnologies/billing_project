@@ -48,6 +48,35 @@ class ReportLinkSerializer(serializers.ModelSerializer):
         fields = ['url']
 
 
+def _validate_period_not_expired(report_type, report_date=None, week_end=None, month=None, year=None):
+    now = timezone.now()
+    if report_type == 'daily' and report_date:
+        day_end = timezone.make_aware(
+            datetime.combine(report_date, datetime.max.time())
+        )
+        if now > day_end:
+            raise serializers.ValidationError(
+                "Submission deadline has passed for this period."
+            )
+    elif report_type == 'weekly' and week_end:
+        week_end_dt = timezone.make_aware(
+            datetime.combine(week_end, datetime.max.time())
+        )
+        if now > week_end_dt:
+            raise serializers.ValidationError(
+                "Submission deadline has passed for this period."
+            )
+    elif report_type == 'monthly' and month and year:
+        last_day = monthrange(year, month)[1]
+        month_end_dt = timezone.make_aware(
+            datetime(year, month, last_day, 23, 59, 59)
+        )
+        if now > month_end_dt:
+            raise serializers.ValidationError(
+                "Submission deadline has passed for this period."
+            )
+
+
 class ReportSerializer(serializers.ModelSerializer):
     tasks = serializers.ListField(write_only=True)
     challenges = serializers.ListField(write_only=True, required=False, allow_empty=True)
@@ -137,6 +166,14 @@ class ReportSerializer(serializers.ModelSerializer):
         if not data.get("tasks"):
             raise serializers.ValidationError({"tasks": "Tasks cannot be empty."})
 
+        _validate_period_not_expired(
+            report_type,
+            report_date=data.get('report_date'),
+            week_end=data.get('week_end'),
+            month=data.get('month'),
+            year=data.get('year'),
+        )
+
         return data
 
 
@@ -184,6 +221,14 @@ class ReportUpdateSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         "Daily report already submitted"
                     )
+
+        _validate_period_not_expired(
+            report_type,
+            report_date=data.get("report_date", self.instance.report_date),
+            week_end=data.get("week_end", self.instance.week_end),
+            month=data.get("month", self.instance.month),
+            year=data.get("year", self.instance.year),
+        )
 
         if not data.get("tasks"):
             raise serializers.ValidationError({"tasks": "Tasks cannot be empty."})
@@ -334,6 +379,11 @@ class StaffReportConsolidatedSerializer(serializers.ModelSerializer):
 
         try:
             if obj.report_type == 'daily' and obj.report_date:
+                day_end = timezone.make_aware(
+                    datetime.combine(obj.report_date, datetime.max.time())
+                )
+                if obj.submitted_at > day_end:
+                    return "Absent"
                 deadline = timezone.make_aware(
                     datetime.combine(obj.report_date, datetime.strptime("18:30", "%H:%M").time())
                 )
@@ -342,13 +392,13 @@ class StaffReportConsolidatedSerializer(serializers.ModelSerializer):
                 deadline = timezone.make_aware(
                     datetime.combine(obj.week_end, datetime.max.time())
                 )
-                return "Late" if obj.submitted_at > deadline else "Submitted"
+                return "Absent" if obj.submitted_at > deadline else "Submitted"
             elif obj.report_type == 'monthly' and obj.month and obj.year:
                 last_day = monthrange(obj.year, obj.month)[1]
                 deadline = timezone.make_aware(
                     datetime(obj.year, obj.month, last_day, 23, 59, 59)
                 )
-                return "Late" if obj.submitted_at > deadline else "Submitted"
+                return "Absent" if obj.submitted_at > deadline else "Submitted"
         except Exception:
             pass
 

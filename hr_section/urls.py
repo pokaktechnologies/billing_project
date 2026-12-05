@@ -43,6 +43,7 @@ from .views import (
     HrDashboardStaffMilestonesAPIView,
     HrDashboardStaffBirthdaysAPIView,
     HRPolicyViewSet,
+    HRPolicyCodeGeneratorView,
     HRPolicySectionCreateView,
     HRPolicySectionDetailView,
     HRPolicySubtitleCreateView,
@@ -84,6 +85,7 @@ urlpatterns = [
     path('policies/points/<int:pk>/', HRPolicyPointDetailView.as_view(), name='hr-policy-point-detail'),
 
     # HR Policies (CRUD)
+    path('policies/generate-code/', HRPolicyCodeGeneratorView.as_view(), name='hr-policy-generate-code'),
     path('', include(router.urls)),
 
     # Enquiry

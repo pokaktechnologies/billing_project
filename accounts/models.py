@@ -1425,6 +1425,8 @@ class ModulePermission(models.Model):
         #DIGITAL MARKETING'
         ("dm_projects", "DM Proojects"),
         ("dm", "Digital Marketing Timeline"),
+        ("dm_client_contract", "DM Client Contract"),
+        ("dm_team_member", "DM Team Member"),
 
         # CERTIFICATE
         ("certificate", "Certificate"),
@@ -1457,7 +1459,9 @@ class ModulePermission(models.Model):
         ('classes', "Classes"),
         ('form_submissions', "Form Submissions"),
         ('internship_reports', "Internship Reports"),
-        ('admissions', "Admissions"),
+
+        # ACADEMY TEAM LEAD
+        ('admission_report', "Admission Report"),
 
         # FACULTY MANAGEMENT
         ('faculty_dashboard', "Faculty Dashboard"),

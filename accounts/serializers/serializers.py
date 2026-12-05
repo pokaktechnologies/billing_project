@@ -907,6 +907,14 @@ class PrintDeliverySerializer(serializers.ModelSerializer):
         return PrintTermsAndConditionsSerializer(points, many=True).data
 
 
+def get_intern_student_center(obj):
+    """Resolve the internship Center linked to an intern receipt or invoice."""
+    if not getattr(obj, "intern_id", None) or not obj.intern:
+        return None
+    student_profile = getattr(obj.intern, "student_profile", None)
+    return getattr(student_profile, "center", None) if student_profile else None
+
+
 class ReceiptSerializer(serializers.ModelSerializer):
     # termsandconditions_title = serializers.CharField(source='termsandconditions.title', read_only=True)
     client_firstname = serializers.CharField(source='client.first_name', read_only=True)
@@ -918,6 +926,8 @@ class ReceiptSerializer(serializers.ModelSerializer):
     intern_name = serializers.SerializerMethodField()
     course_name = serializers.SerializerMethodField()
     gst_number = serializers.SerializerMethodField()
+    center = serializers.SerializerMethodField()
+    center_name = serializers.SerializerMethodField()
 
     class Meta:
         model = ReceiptModel
@@ -957,6 +967,14 @@ class ReceiptSerializer(serializers.ModelSerializer):
     
     def get_gst_number(self, obj):
         return obj.client.gst_number if obj.client else None
+
+    def get_center(self, obj):
+        center = get_intern_student_center(obj)
+        return center.id if center else None
+
+    def get_center_name(self, obj):
+        center = get_intern_student_center(obj)
+        return center.name if center else None
     
     def to_representation(self, instance):
         ret = super().to_representation(instance)
@@ -2042,6 +2060,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
     pending_amount = serializers.SerializerMethodField()
     prepared_by = serializers.SerializerMethodField()
     gst_number = serializers.SerializerMethodField()
+    center = serializers.SerializerMethodField()
+    center_name = serializers.SerializerMethodField()
 
     class Meta:
         model = InvoiceModel
@@ -2064,6 +2084,14 @@ class InvoiceSerializer(serializers.ModelSerializer):
     def get_gst_number(self, obj):
         return obj.client.gst_number if obj.client else None
 
+    def get_center(self, obj):
+        center = get_intern_student_center(obj)
+        return center.id if center else None
+
+    def get_center_name(self, obj):
+        center = get_intern_student_center(obj)
+        return center.name if center else None
+
 
     
 
@@ -2072,6 +2100,8 @@ class InvoiceListSerializer(serializers.ModelSerializer):
     client_name = serializers.SerializerMethodField()
     intern_name = serializers.SerializerMethodField()
     client_number = serializers.CharField(source='client.customer_number', read_only=True)
+    center = serializers.SerializerMethodField()
+    center_name = serializers.SerializerMethodField()
     pending_amount = serializers.SerializerMethodField()
     effective_tax_rate = serializers.SerializerMethodField()
     tax_rate = serializers.SerializerMethodField()
@@ -2089,6 +2119,8 @@ class InvoiceListSerializer(serializers.ModelSerializer):
             "client_name",
             "client_number",
             "intern_name",
+            "center",
+            "center_name",
             "invoice_grand_total",
             "pending_amount",
             "effective_tax_rate",
@@ -2104,6 +2136,14 @@ class InvoiceListSerializer(serializers.ModelSerializer):
 
     def get_intern_name(self, obj):
         return f"{obj.intern.user.first_name} {obj.intern.user.last_name}" if obj.intern else None
+
+    def get_center(self, obj):
+        center = get_intern_student_center(obj)
+        return center.id if center else None
+
+    def get_center_name(self, obj):
+        center = get_intern_student_center(obj)
+        return center.name if center else None
 
     def get_pending_amount(self, obj):
         receipt = ReceiptModel.objects.filter(invoice=obj).aggregate(

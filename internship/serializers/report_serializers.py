@@ -552,6 +552,10 @@ class CenterReportsSerializer(serializers.ModelSerializer):
     active_students = serializers.IntegerField(read_only=True)
     completed_students = serializers.IntegerField(read_only=True)
     inactive_students = serializers.IntegerField(read_only=True)
+    online_students = serializers.IntegerField(read_only=True)
+    offline_students = serializers.IntegerField(read_only=True)
+    recorded_students = serializers.IntegerField(read_only=True)
+    learning_type_counts = serializers.SerializerMethodField()
     total_courses = serializers.IntegerField(read_only=True)
     faculties = serializers.IntegerField(read_only=True)
 
@@ -560,8 +564,16 @@ class CenterReportsSerializer(serializers.ModelSerializer):
         fields = [
             "id", "name", "country_name", "state_name", "address",
             "total_students", "active_students", "completed_students", "inactive_students",
+            "online_students", "offline_students", "recorded_students", "learning_type_counts",
             "total_courses", "faculties",
         ]
+
+    def get_learning_type_counts(self, obj):
+        return {
+            "online": getattr(obj, "online_students", 0) or 0,
+            "offline": getattr(obj, "offline_students", 0) or 0,
+            "recorded": getattr(obj, "recorded_students", 0) or 0,
+        }
 
 
 class CenterDetailReportSerializer(serializers.ModelSerializer):
@@ -569,6 +581,7 @@ class CenterDetailReportSerializer(serializers.ModelSerializer):
     active_students = serializers.SerializerMethodField()
     inactive_students = serializers.SerializerMethodField()
     completed_students = serializers.SerializerMethodField()
+    learning_type_counts = serializers.SerializerMethodField()
     courses = serializers.SerializerMethodField()
     faculties = serializers.SerializerMethodField()
 
@@ -580,12 +593,29 @@ class CenterDetailReportSerializer(serializers.ModelSerializer):
             "country_name",
             "state_name",
             "address",
+            "learning_type_counts",
             "active_students",
             "inactive_students",
             "completed_students",
             "courses",
             "faculties",
         ]
+
+    def get_learning_type_counts(self, obj):
+        params = self.context.get("request").query_params if self.context.get("request") else {}
+        students = get_filtered_students(params, center=obj)
+        enrollments = StudentCourseEnrollment.objects.filter(student__in=students)
+        lt = (params.get("learning_type") or "").strip().lower()
+        if lt:
+            if lt in ("unassigned", "null"):
+                enrollments = enrollments.filter(learning_type__isnull=True)
+            else:
+                enrollments = enrollments.filter(learning_type=lt)
+        return {
+            "online": enrollments.filter(learning_type="online").values("student_id").distinct().count(),
+            "offline": enrollments.filter(learning_type="offline").values("student_id").distinct().count(),
+            "recorded": enrollments.filter(learning_type="recorded").values("student_id").distinct().count(),
+        }
 
     def get_students(self, obj, student_status):
 
@@ -1531,6 +1561,8 @@ class CenterReportStudentSerializer(serializers.ModelSerializer):
     center = serializers.CharField(source="center.name", read_only=True)
     course = serializers.SerializerMethodField()
     batch = serializers.SerializerMethodField()
+    learning_type = serializers.SerializerMethodField()
+    learning_type_display = serializers.SerializerMethodField()
     learning_mode = serializers.SerializerMethodField()
     registration_date = serializers.SerializerMethodField()
     course_start_date = serializers.SerializerMethodField()
@@ -1546,6 +1578,8 @@ class CenterReportStudentSerializer(serializers.ModelSerializer):
             "center",
             "course",
             "batch",
+            "learning_type",
+            "learning_type_display",
             "learning_mode",
             "registration_date",
             "course_start_date",
@@ -1571,8 +1605,20 @@ class CenterReportStudentSerializer(serializers.ModelSerializer):
         enrollment = self.get_enrollment(obj)
         return enrollment.batch.batch_number if enrollment and enrollment.batch else None
 
+    def get_learning_type(self, obj):
+        enrollment = self.get_enrollment(obj)
+        return enrollment.learning_type if enrollment else None
+
+    def get_learning_type_display(self, obj):
+        enrollment = self.get_enrollment(obj)
+        if enrollment and enrollment.learning_type:
+            return enrollment.get_learning_type_display()
+        return None
+
     def get_learning_mode(self, obj):
         enrollment = self.get_enrollment(obj)
+        if enrollment and enrollment.learning_type:
+            return enrollment.learning_type
         if enrollment and enrollment.application:
             return enrollment.application.course_type
         return None

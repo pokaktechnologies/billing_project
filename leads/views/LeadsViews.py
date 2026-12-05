@@ -17,7 +17,7 @@ from attendance.serializers import DailyAttendanceSessionDetailSerializer
 
 from ..models import *
 from ..serializers.LeadsSerializers import *
-from ..utils import log_activity
+from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters
 from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
 
@@ -67,12 +67,16 @@ class StaffLeadView(APIView):
         end_date = request.query_params.get('end_date')      # yyyy-mm-dd
         name = request.query_params.get('name')
         lead_status = request.query_params.get('lead_status')
+        priority_status = request.query_params.get('priority_status') or request.query_params.get('priority')
         lead_category = request.query_params.get('lead_category')
         course = request.query_params.get("course")
 
         
-        if lead_category:
-            leads = leads.filter(lead_category=lead_category)
+        leads = apply_lead_priority_and_category_filters(
+            leads,
+            priority_status=priority_status,
+            lead_category=lead_category,
+        )
 
         if name:
             leads = leads.filter(name__icontains=name)
@@ -115,6 +119,9 @@ class StaffLeadView(APIView):
                 return Response({"status": "0", "message": "Invalid end_date format"}, status=400)
 
             
+        # Count summary before follow-up join annotations
+        summary = get_leads_count_summary(leads)
+
         today = timezone.localdate()
         leads = leads.annotate(
             this_month_followup_count=Count(
@@ -140,6 +147,7 @@ class StaffLeadView(APIView):
             return paginator.get_paginated_response({
                 "status": "1",
                 "message": "success",
+                "summary": summary,
                 "data": serializer.data
             })
         
@@ -148,6 +156,7 @@ class StaffLeadView(APIView):
         return Response({
             "status": "1",
             "message": "success",
+            "summary": summary,
             "data": serializer.data
         })
 

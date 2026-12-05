@@ -137,6 +137,57 @@ def build_pending_dashboard_response(
     )
 
 
+def create_item_adder(prefix, tab_definitions, tab_items, tab_categories):
+    """Build a uniform pending-item appender with project_id normalization."""
+    tab_label_map = {t["key"]: t["label"] for t in tab_definitions}
+
+    def add_item(
+        tab_key,
+        work_type,
+        work_type_label,
+        title,
+        description,
+        urgency,
+        record_id=None,
+        project_id=None,
+        item_id=None,
+        created_at=None,
+        due_date=None,
+        action_url=None,
+        meta=None,
+    ):
+        if not item_id:
+            item_id = f"{prefix}_{tab_key}_{work_type}_{record_id or len(tab_items[tab_key]) + 1}"
+
+        if work_type not in tab_categories[tab_key]:
+            tab_categories[tab_key][work_type] = {"label": work_type_label, "count": 0}
+        tab_categories[tab_key][work_type]["count"] += 1
+
+        meta_dict = dict(meta) if meta else {}
+        resolved_project_id = project_id if project_id is not None else meta_dict.get("project_id")
+        if resolved_project_id is not None and "project_id" not in meta_dict:
+            meta_dict["project_id"] = resolved_project_id
+
+        tab_items[tab_key].append({
+            "id": item_id,
+            "record_id": record_id,
+            "project_id": resolved_project_id,
+            "tab": tab_key,
+            "tab_label": tab_label_map.get(tab_key, tab_key),
+            "work_type": work_type,
+            "work_type_label": work_type_label,
+            "title": title,
+            "description": description,
+            "urgency": urgency,
+            "created_at": created_at,
+            "due_date": due_date,
+            "action_url": action_url,
+            "meta": meta_dict,
+        })
+
+    return add_item
+
+
 # =============================================================================
 # 1. Project Management Pending Dashboard API View
 # =============================================================================
@@ -173,30 +224,7 @@ class ProjectManagementPendingDashboardAPIView(APIView):
 
         tab_items = {tab["key"]: [] for tab in self.TAB_DEFINITIONS}
         tab_categories = {tab["key"]: {} for tab in self.TAB_DEFINITIONS}
-
-        def add_item(tab_key, work_type, work_type_label, title, description, urgency, record_id=None, item_id=None, created_at=None, due_date=None, action_url=None, meta=None):
-            if not item_id:
-                item_id = f"pm_{tab_key}_{work_type}_{record_id or len(tab_items[tab_key]) + 1}"
-
-            if work_type not in tab_categories[tab_key]:
-                tab_categories[tab_key][work_type] = {"label": work_type_label, "count": 0}
-            tab_categories[tab_key][work_type]["count"] += 1
-
-            tab_items[tab_key].append({
-                "id": item_id,
-                "record_id": record_id,
-                "tab": tab_key,
-                "tab_label": next((t["label"] for t in self.TAB_DEFINITIONS if t["key"] == tab_key), tab_key),
-                "work_type": work_type,
-                "work_type_label": work_type_label,
-                "title": title,
-                "description": description,
-                "urgency": urgency,
-                "created_at": created_at,
-                "due_date": due_date,
-                "action_url": action_url,
-                "meta": meta or {},
-            })
+        add_item = create_item_adder("pm", self.TAB_DEFINITIONS, tab_items, tab_categories)
 
         # Base QuerySets (Dev / All projects if general PM)
         projects_qs = ProjectManagement.objects.all().select_related('user', 'contract', 'dm_contract')
@@ -332,11 +360,13 @@ class ProjectManagementPendingDashboardAPIView(APIView):
                     description=f"Task '{t.task_name}' in project '{t.project.project_name if t.project else 'General'}' has not been assigned to any team member.",
                     urgency="medium",
                     record_id=t.id,
+                    project_id=t.project_id,
                     due_date=t.end_date,
                     action_url=f"/project_management/task/{t.id}/",
                     meta={
                         "task_id": t.id,
                         "task_name": t.task_name,
+                        "project_id": t.project_id,
                         "project_name": t.project.project_name if t.project else None,
                     }
                 )
@@ -351,11 +381,13 @@ class ProjectManagementPendingDashboardAPIView(APIView):
                     description=f"Task deadline is today. Review submission or progress before day end.",
                     urgency="high",
                     record_id=t.id,
+                    project_id=t.project_id,
                     due_date=today,
                     action_url=f"/project_management/task/{t.id}/",
                     meta={
                         "task_id": t.id,
                         "task_name": t.task_name,
+                        "project_id": t.project_id,
                         "project_name": t.project.project_name if t.project else None,
                     }
                 )
@@ -409,10 +441,12 @@ class ProjectManagementPendingDashboardAPIView(APIView):
                 description=f"Report submitted by {rep.submitted_by.get_full_name() or rep.submitted_by.username} for {rep.project.project_name} has 0 task details/hours logged.",
                 urgency="low",
                 record_id=rep.id,
+                project_id=rep.project_id,
                 due_date=rep.report_date,
                 action_url=f"/project_management/report/{rep.id}/",
                 meta={
                     "report_id": rep.id,
+                    "project_id": rep.project_id,
                     "project_name": rep.project.project_name,
                     "report_type": rep.report_type,
                 }
@@ -434,11 +468,13 @@ class ProjectManagementPendingDashboardAPIView(APIView):
                     description=f"Meeting was conducted on {m.meeting_date.strftime('%d %b %Y')}, but attendance has not been recorded.",
                     urgency="medium",
                     record_id=m.id,
+                    project_id=m.project_id,
                     due_date=m.meeting_date,
                     action_url=f"/project_management/meetings/{m.id}/attendance/",
                     meta={
                         "meeting_id": m.id,
                         "title": m.title,
+                        "project_id": m.project_id,
                         "project_name": m.project.project_name if m.project else None,
                         "meeting_date": str(m.meeting_date),
                     }
@@ -454,10 +490,12 @@ class ProjectManagementPendingDashboardAPIView(APIView):
                     description=f"Meeting has no actionable tasks linked to it for team follow-through.",
                     urgency="low",
                     record_id=m.id,
+                    project_id=m.project_id,
                     action_url=f"/project_management/meetings/{m.id}/tasks/",
                     meta={
                         "meeting_id": m.id,
                         "title": m.title,
+                        "project_id": m.project_id,
                         "project_name": m.project.project_name if m.project else None,
                     }
                 )
@@ -521,11 +559,11 @@ class ProjectManagementPendingDashboardAPIView(APIView):
         expired_contracts = ClientContract.objects.filter(end_date__lt=today)
         for c in expired_contracts:
             # Check if project is still in progress
-            has_ongoing_proj = ProjectManagement.objects.filter(
+            ongoing_proj = ProjectManagement.objects.filter(
                 contract=c,
                 status__in=['not_started', 'in_progress', 'on_hold']
-            ).exists()
-            if has_ongoing_proj:
+            ).first()
+            if ongoing_proj:
                 add_item(
                     tab_key="contracts",
                     work_type="expired_contract_ongoing_project",
@@ -534,11 +572,13 @@ class ProjectManagementPendingDashboardAPIView(APIView):
                     description=f"Contract expired on {c.end_date.strftime('%d %b %Y')}, but associated project remains active. Extension or renewal required.",
                     urgency="high",
                     record_id=c.id,
+                    project_id=ongoing_proj.id,
                     due_date=c.end_date,
                     action_url=f"/project_management/client_contract/{c.id}/",
                     meta={
                         "contract_id": c.id,
                         "contract_name": c.contract_name,
+                        "project_id": ongoing_proj.id,
                         "end_date": str(c.end_date),
                     }
                 )
@@ -588,30 +628,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
 
         tab_items = {tab["key"]: [] for tab in self.TAB_DEFINITIONS}
         tab_categories = {tab["key"]: {} for tab in self.TAB_DEFINITIONS}
-
-        def add_item(tab_key, work_type, work_type_label, title, description, urgency, record_id=None, item_id=None, created_at=None, due_date=None, action_url=None, meta=None):
-            if not item_id:
-                item_id = f"dm_{tab_key}_{work_type}_{record_id or len(tab_items[tab_key]) + 1}"
-
-            if work_type not in tab_categories[tab_key]:
-                tab_categories[tab_key][work_type] = {"label": work_type_label, "count": 0}
-            tab_categories[tab_key][work_type]["count"] += 1
-
-            tab_items[tab_key].append({
-                "id": item_id,
-                "record_id": record_id,
-                "tab": tab_key,
-                "tab_label": next((t["label"] for t in self.TAB_DEFINITIONS if t["key"] == tab_key), tab_key),
-                "work_type": work_type,
-                "work_type_label": work_type_label,
-                "title": title,
-                "description": description,
-                "urgency": urgency,
-                "created_at": created_at,
-                "due_date": due_date,
-                "action_url": action_url,
-                "meta": meta or {},
-            })
+        add_item = create_item_adder("dm", self.TAB_DEFINITIONS, tab_items, tab_categories)
 
         dm_contracts = DMContract.objects.all().select_related('client', 'user').prefetch_related(
             'contract_works__work_type',
@@ -628,6 +645,9 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                 full_c_name = f"{dmc.client.first_name} {dmc.client.last_name or ''}".strip()
                 client_name = full_c_name or dmc.client.company_name or str(dmc.client)
 
+            linked_projects = list(dmc.projects.all())
+            primary_project_id = linked_projects[0].id if linked_projects else None
+
             # -----------------------------------------------------------------
             # Tab 1: Contracts & Expiry
             # -----------------------------------------------------------------
@@ -642,6 +662,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                     description=f"Contract for '{client_name}' expired on {effective_end.strftime('%d %b %Y')} ({overdue_days} day(s) ago). Work status is '{dmc.work_status}'. Extension or completion needed.",
                     urgency="high",
                     record_id=dmc.id,
+                    project_id=primary_project_id,
                     due_date=effective_end,
                     action_url=f"/project_management/dm-contracts/{dmc.id}/extensions/",
                     meta={
@@ -665,6 +686,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                     description=f"Contract for '{client_name}' ends on {effective_end.strftime('%d %b %Y')} ({days_left} day(s) remaining). Review deliverables and renewal.",
                     urgency="high" if days_left <= 2 else "medium",
                     record_id=dmc.id,
+                    project_id=primary_project_id,
                     due_date=effective_end,
                     action_url=f"/project_management/dm-contracts/{dmc.id}/",
                     meta={
@@ -685,6 +707,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                     description=f"Contract work is currently paused/on hold. Review client feedback or pending approvals.",
                     urgency="medium",
                     record_id=dmc.id,
+                    project_id=primary_project_id,
                     action_url=f"/project_management/dm-contracts/{dmc.id}/",
                     meta={
                         "contract_id": dmc.id,
@@ -706,6 +729,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                     description=f"Contract has 0 work deliverables defined (e.g. posters, reels, SEO, campaigns).",
                     urgency="high",
                     record_id=dmc.id,
+                    project_id=primary_project_id,
                     action_url=f"/project_management/dm-contracts/{dmc.id}/",
                     meta={
                         "contract_id": dmc.id,
@@ -727,6 +751,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                     description=f"Active contract has no marketing platforms assigned (Instagram, Facebook, Google, etc.).",
                     urgency="medium",
                     record_id=dmc.id,
+                    project_id=primary_project_id,
                     action_url=f"/project_management/dm-contracts/{dmc.id}/",
                     meta={
                         "contract_id": dmc.id,
@@ -744,6 +769,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
                     description=f"Client social profile handles and website links are not configured on this contract.",
                     urgency="low",
                     record_id=dmc.id,
+                    project_id=primary_project_id,
                     action_url=f"/project_management/dm-contracts/{dmc.id}/",
                     meta={
                         "contract_id": dmc.id,
@@ -755,8 +781,7 @@ class DigitalMarketingPendingDashboardAPIView(APIView):
             # Tab 4: DM Projects & Execution Pending Controls
             # -----------------------------------------------------------------
             # DM Contract has no associated execution project
-            linked_projects = dmc.projects.all()
-            if dmc.work_status in ['active', 'in_progress'] and not linked_projects.exists():
+            if dmc.work_status in ['active', 'in_progress'] and not linked_projects:
                 add_item(
                     tab_key="projects",
                     work_type="contract_without_dm_project",
@@ -840,30 +865,7 @@ class TestingManagementPendingDashboardAPIView(APIView):
 
         tab_items = {tab["key"]: [] for tab in self.TAB_DEFINITIONS}
         tab_categories = {tab["key"]: {} for tab in self.TAB_DEFINITIONS}
-
-        def add_item(tab_key, work_type, work_type_label, title, description, urgency, record_id=None, item_id=None, created_at=None, due_date=None, action_url=None, meta=None):
-            if not item_id:
-                item_id = f"test_{tab_key}_{work_type}_{record_id or len(tab_items[tab_key]) + 1}"
-
-            if work_type not in tab_categories[tab_key]:
-                tab_categories[tab_key][work_type] = {"label": work_type_label, "count": 0}
-            tab_categories[tab_key][work_type]["count"] += 1
-
-            tab_items[tab_key].append({
-                "id": item_id,
-                "record_id": record_id,
-                "tab": tab_key,
-                "tab_label": next((t["label"] for t in self.TAB_DEFINITIONS if t["key"] == tab_key), tab_key),
-                "work_type": work_type,
-                "work_type_label": work_type_label,
-                "title": title,
-                "description": description,
-                "urgency": urgency,
-                "created_at": created_at,
-                "due_date": due_date,
-                "action_url": action_url,
-                "meta": meta or {},
-            })
+        add_item = create_item_adder("test", self.TAB_DEFINITIONS, tab_items, tab_categories)
 
         bugs_qs = BugReport.objects.all().select_related('project', 'reported_by', 'fixed_by')
         if project_id_param:
@@ -924,6 +926,7 @@ class TestingManagementPendingDashboardAPIView(APIView):
                     description=f"Bug was marked fixed by {fixer_name}. Awaiting QA re-testing to close or reopen.",
                     urgency="high" if bug.severity in ['blocker', 'critical'] else "medium",
                     record_id=bug.id,
+                    project_id=bug.project_id,
                     created_at=bug.fixed_at or bug.updated_at,
                     action_url=f"/project_management/bug-sheet/{bug.id}/status/",
                     meta={
@@ -931,6 +934,7 @@ class TestingManagementPendingDashboardAPIView(APIView):
                         "title": bug.title,
                         "module": bug.module,
                         "fixed_by": fixer_name,
+                        "project_id": bug.project_id,
                         "project_name": proj_name,
                     }
                 )
@@ -947,6 +951,7 @@ class TestingManagementPendingDashboardAPIView(APIView):
                     description=f"Bug was re-tested and failed verification. Requires developer immediate attention.",
                     urgency="high",
                     record_id=bug.id,
+                    project_id=bug.project_id,
                     created_at=bug.updated_at,
                     action_url=f"/project_management/bug-sheet/{bug.id}/",
                     meta={
@@ -954,6 +959,7 @@ class TestingManagementPendingDashboardAPIView(APIView):
                         "title": bug.title,
                         "module": bug.module,
                         "severity": bug.severity,
+                        "project_id": bug.project_id,
                         "project_name": proj_name,
                     }
                 )
@@ -970,12 +976,14 @@ class TestingManagementPendingDashboardAPIView(APIView):
                     description=f"Bug has no assigned developer to investigate and fix.",
                     urgency="high" if bug.severity in ['blocker', 'critical'] else "medium",
                     record_id=bug.id,
+                    project_id=bug.project_id,
                     created_at=bug.created_at,
                     action_url=f"/project_management/bug-sheet/{bug.id}/",
                     meta={
                         "bug_id": bug.bug_id,
                         "title": bug.title,
                         "severity": bug.severity,
+                        "project_id": bug.project_id,
                         "project_name": proj_name,
                     }
                 )
@@ -992,12 +1000,14 @@ class TestingManagementPendingDashboardAPIView(APIView):
                     description=f"Feature/enhancement suggested for module '{bug.module}' in project '{proj_name}'. Awaiting product review.",
                     urgency="low",
                     record_id=bug.id,
+                    project_id=bug.project_id,
                     created_at=bug.created_at,
                     action_url=f"/project_management/bug-sheet/{bug.id}/",
                     meta={
                         "bug_id": bug.bug_id,
                         "title": bug.title,
                         "module": bug.module,
+                        "project_id": bug.project_id,
                         "project_name": proj_name,
                     }
                 )

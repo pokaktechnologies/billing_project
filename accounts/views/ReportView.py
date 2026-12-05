@@ -750,13 +750,26 @@ class InvoiceReportView(APIView):
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
         client = request.query_params.get('client')
-        intern = request.query_params.get('intern')
+        intern = request.query_params.get('intern_id') or request.query_params.get('intern')
         search = request.query_params.get('search')
-        invoice_type = request.query_params.get('invoice_type')
+        invoice_type = request.query_params.get('type') or request.query_params.get('invoice_type')
+        center = request.query_params.get("center") or request.query_params.get("center_id")
+
+        if center and center != "null":
+            try:
+                center = int(center)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "center must be a valid integer ID."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            center = None
 
         invoices = InvoiceModel.objects.select_related(
             "client",
-            "intern__user"
+            "intern__user",
+            "intern__student_profile__center",
         ).prefetch_related(
             "items"
         ).annotate(
@@ -783,17 +796,23 @@ class InvoiceReportView(APIView):
         if invoice_type and invoice_type != "null":
             invoices = invoices.filter(invoice_type=invoice_type)
 
-        if client and intern:
-            return Response({
-                "Status": "0",
-                "Message": "You cannot filter by both client and intern at the same time."
-            })
+        # if client and intern:
+        #     return Response({
+        #         "Status": "0",
+        #         "Message": "You cannot filter by both client and intern at the same time."
+        #     })
 
         if client and client != "null":
             invoices = invoices.filter(client_id=client)
 
         if intern and intern != "null":
             invoices = invoices.filter(intern_id=intern)
+
+        if center is not None:
+            invoices = invoices.filter(
+                invoice_type="intern",
+                intern__student_profile__center_id=center,
+            )
 
         if search:
             invoices = invoices.filter(
@@ -828,14 +847,28 @@ class ReceiptReportView(APIView):
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
         client = request.query_params.get('client')
-        intern = request.query_params.get('intern')
+        intern = request.query_params.get('intern_id') or request.query_params.get('intern')
         search = request.query_params.get('search')
-        receipt_type = request.query_params.get('receipt_type')
+        receipt_type = request.query_params.get('type') or request.query_params.get('receipt_type')
+        course_id = request.query_params.get("course")
+        center_id = request.query_params.get("center")
+
+        if center_id and center_id != "null":
+            try:
+                center_id = int(center_id)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "center must be a valid integer ID."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        else:
+            center_id = None
 
         # Optimized queryset
         receipts = ReceiptModel.objects.select_related(
             "client", 
             "intern__user",
+            "intern__student_profile__center",
             "invoice",
             "course"
         ).order_by("-id")
@@ -851,11 +884,11 @@ class ReceiptReportView(APIView):
             receipts = receipts.filter(receipt_type=receipt_type)
 
         # Prevent wrong combo
-        if client and intern:
-            return Response({
-                "Status": "0",
-                "Message": "You cannot filter by both client and intern at the same time."
-            })
+        # if client and intern:
+        #     return Response({
+        #         "Status": "0",
+        #         "Message": "You cannot filter by both client and intern at the same time."
+        #     })
 
         # Client filter
         if client and client != "null":
@@ -869,6 +902,15 @@ class ReceiptReportView(APIView):
             receipts = receipts.filter(
                 receipt_type="intern",
                 intern_id=intern
+            )
+
+        if course_id and course_id != "null":
+            receipts = receipts.filter(course_id=course_id)
+
+        if center_id is not None:
+            receipts = receipts.filter(
+                receipt_type="intern",
+                intern__student_profile__center_id=center_id,
             )
 
         if search:

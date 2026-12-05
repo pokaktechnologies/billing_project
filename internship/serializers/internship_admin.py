@@ -431,6 +431,11 @@ class FacultySerializer(serializers.ModelSerializer):
         read_only=True,
         default=None
     )
+    employee_id = serializers.CharField(
+        source="user.job_detail.employee_id",
+        read_only=True,
+        default=None
+    )
 
     class Meta:
         model = Faculty
@@ -444,6 +449,7 @@ class FacultySerializer(serializers.ModelSerializer):
             "department_names",
             "department_details",
             "role",
+            "employee_id",
             "email",
             "phone_number",
             "course_count",

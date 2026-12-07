@@ -27,6 +27,7 @@ from .views import (
     OfferLetterListCreateAPIView,
     OfferLetterDetailAPIView,
     OfferLetterShareAPIView,
+    OfferLetterAnnexureShareAPIView,
     OfferLetterAnnexureAPIView,
     HrDashaboardView,
     HrDashboardMetricsAPIView,

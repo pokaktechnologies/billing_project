@@ -388,7 +388,9 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             )
 
         staff_users, error_response = _apply_date_filters(
-            staff_users, request.query_params
+            staff_users,
+            request.query_params,
+            field_name='staff_profile__job_detail__start_date',
         )
         if error_response is not None:
             return error_response

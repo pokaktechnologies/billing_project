@@ -1,4 +1,4 @@
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, generics, status, viewsets
@@ -6,9 +6,13 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils.dateparse import parse_date
+from django.core.mail import EmailMessage
+from django.conf import settings
+import json
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from accounts.permissions import HasModulePermission
+from accounts.models import StaffProfile
 from ..models import HRPolicy, HRPolicySection, HRPolicySubtitle, HRPolicyPoint
 from ..serializers import (
     HRPolicyListSerializer,
@@ -49,6 +53,84 @@ class HRPolicyCodeGeneratorView(generics.GenericAPIView):
                 "policy_code": f"{prefix}{latest_number + 1:03d}",
             },
             status=status.HTTP_200_OK,
+        )
+
+
+class HRPolicyShareAPIView(APIView):
+    """Send a generated policy PDF to one or more active staff members."""
+    permission_classes = PERMISSIONS
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, policy_id):
+        policy = get_object_or_404(HRPolicy, pk=policy_id)
+        pdf = request.FILES.get("pdf")
+        if not pdf or pdf.content_type != "application/pdf":
+            return Response(
+                {"status": "0", "message": "A PDF file is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        send_to_all = str(request.data.get("send_to_all", "false")).lower() == "true"
+        raw_staff_ids = request.data.get("staff_ids", "[]")
+        try:
+            staff_ids = json.loads(raw_staff_ids) if isinstance(raw_staff_ids, str) else raw_staff_ids
+            if not isinstance(staff_ids, list):
+                raise ValueError
+            staff_ids = [int(staff_id) for staff_id in staff_ids]
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return Response(
+                {"status": "0", "message": "staff_ids must be a JSON array of staff IDs."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        staff = StaffProfile.objects.select_related("user").filter(
+            user__is_staff=True,
+            user__is_active=True,
+        ).filter(
+            Q(staff_email__isnull=False, staff_email__gt="") |
+            Q(user__email__isnull=False, user__email__gt="")
+        )
+        if not send_to_all:
+            if not staff_ids:
+                return Response(
+                    {"status": "0", "message": "Provide staff_ids or set send_to_all=true."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            staff = staff.filter(Q(id__in=staff_ids) | Q(user_id__in=staff_ids))
+
+        recipients = list(staff.values_list("id", "staff_email", "user__email"))
+        if not recipients:
+            return Response(
+                {"status": "0", "message": "No eligible staff members found."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        subject = request.data.get("subject") or policy.title
+        message = request.data.get("message", "")
+        sent, failed = [], []
+        pdf_content = pdf.read()
+        for staff_id, staff_email, user_email in recipients:
+            recipient = staff_email or user_email
+            try:
+                mail = EmailMessage(
+                    subject=subject,
+                    body=message,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[recipient],
+                )
+                mail.attach(pdf.name, pdf_content, "application/pdf")
+                mail.send(fail_silently=False)
+                sent.append({"staff_id": staff_id, "email": recipient})
+            except Exception as exc:
+                failed.append({"staff_id": staff_id, "email": recipient, "error": str(exc)})
+
+        return Response(
+            {
+                "status": "1" if sent else "0",
+                "message": "Policy sent successfully." if sent else "Failed to send policy.",
+                "data": {"policy_id": policy.id, "sent": sent, "failed": failed},
+            },
+            status=status.HTTP_200_OK if sent else status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
 

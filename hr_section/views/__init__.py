@@ -30,6 +30,7 @@ from .offer_letter import (
     OfferLetterListCreateAPIView,
     OfferLetterDetailAPIView,
     OfferLetterShareAPIView,
+    OfferLetterAnnexureShareAPIView,
     OfferLetterAnnexureAPIView,
 )
 from .dashboard import (
@@ -52,6 +53,7 @@ from .dashboard import (
 from .hr_policy import (
     HRPolicyViewSet,
     HRPolicyCodeGeneratorView,
+    HRPolicyShareAPIView,
     HRPolicySectionCreateView,
     HRPolicySectionDetailView,
     HRPolicySubtitleCreateView,
@@ -111,6 +113,7 @@ __all__ = [
     'OfferLetterListCreateAPIView',
     'OfferLetterDetailAPIView',
     'OfferLetterShareAPIView',
+    'OfferLetterAnnexureShareAPIView',
     'OfferLetterAnnexureAPIView',
     'BaseHrDashboardAPIView',
     'HrDashaboardView',

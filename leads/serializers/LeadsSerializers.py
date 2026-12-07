@@ -98,6 +98,19 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             )
         )
 
+        if 'college_name' in data and isinstance(data['college_name'], str):
+            stripped_college = data['college_name'].strip()
+            data['college_name'] = stripped_college or None
+
+        college_name = data.get(
+            'college_name',
+            getattr(
+                self.instance,
+                'college_name',
+                None
+            )
+        )
+
         # ----------------------------------------
         # OTHER CATEGORY VALIDATION
         # ----------------------------------------
@@ -191,6 +204,14 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'hours': 'Hours must be a positive number greater than 0.'
                 })
+
+        # ----------------------------------------
+        # COLLEGE NAME VALIDATION (Intern category only)
+        # ----------------------------------------
+        if category != 'intern' and college_name:
+            raise serializers.ValidationError({
+                'college_name': 'College name can only be set for intern leads.'
+            })
 
         return data
 
@@ -504,6 +525,7 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
             'company',
             'project_requirement',
             'qualification',
+            'college_name',
             'add_on_course_attended',
             'expected_starting_date',
             'course',

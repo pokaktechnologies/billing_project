@@ -64,6 +64,7 @@ def serialize_assigned_lead_details(lead_obj):
         "course_id": lead_obj.course_id,
         "course_name": lead_obj.course.title if lead_obj.course_id and lead_obj.course else None,
         "hours": lead_obj.hours,
+        "college_name": lead_obj.college_name,
         "location_id": lead_obj.location_id,
         "location_name": lead_obj.location.name if lead_obj.location_id and lead_obj.location else None,
         "lead_source_id": lead_obj.lead_source_id,

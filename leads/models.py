@@ -53,6 +53,7 @@ class Lead(models.Model):
         help_text="Required training/internship hours for college internship students (e.g. 60, 120)"
     )
     qualification = models.CharField(max_length=100, blank=True, null=True)
+    college_name = models.CharField(max_length=255, blank=True, null=True)
     add_on_course_attended = models.CharField(max_length=255, blank=True, null=True)
     expected_starting_date = models.DateField(blank=True, null=True)
 

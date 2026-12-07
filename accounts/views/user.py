@@ -329,7 +329,9 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             try:
                 staff_user = CustomUser.objects.select_related(
                     'staff_profile',
-                    'staff_profile__job_detail'
+                    'staff_profile__job_detail',
+                    'staff_profile__job_detail__department',
+                    'staff_profile__salespersons',
                 ).get(
                     id=staff_id,
                     is_staff=True,
@@ -348,7 +350,8 @@ class CreateStaffWithPermissionsView(BaseAPIView):
         ).select_related(
             'staff_profile',
             'staff_profile__job_detail',
-            'staff_profile__job_detail__department'
+            'staff_profile__job_detail__department',
+            'staff_profile__salespersons',
         ).prefetch_related(
             'module_permissions'
         ).order_by('-id')
@@ -815,7 +818,12 @@ class UnassignedStaffListView(APIView):
         # 3️⃣ Convert staff → CustomUser for serializer (your serializer expects user)
         users = CustomUser.objects.filter(
             staff_profile__in=unassigned_staff
-        )
+        ).select_related(
+            'staff_profile',
+            'staff_profile__job_detail',
+            'staff_profile__job_detail__department',
+            'staff_profile__salespersons',
+        ).prefetch_related('module_permissions')
 
         serializer = StaffUserSerializer(users, many=True)
         return Response({

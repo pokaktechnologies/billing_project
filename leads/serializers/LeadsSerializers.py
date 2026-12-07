@@ -6,11 +6,26 @@ from accounts.serializers.serializers import SalesPersonSerializer
 from accounts.models import SalesPerson, StaffProfile
 
 
-class LeadSerializer(serializers.ModelSerializer):
+class LeadDisplayFieldsMixin(serializers.Serializer):
+    """Shared display label fields for lead list, detail, and dashboard serializers."""
+
     lead_status_display = serializers.SerializerMethodField()
     lead_category_display = serializers.SerializerMethodField()
     priority_status_display = serializers.SerializerMethodField()
 
+    def get_lead_status_display(self, obj):
+        return obj.get_lead_status_display()
+
+    def get_lead_category_display(self, obj):
+        return obj.get_lead_category_display()
+
+    def get_priority_status_display(self, obj):
+        if not obj.priority_status:
+            return "Priority Pending"
+        return obj.get_priority_status_display()
+
+
+class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     course_name = serializers.CharField(
         source='course.title',
         read_only=True,
@@ -35,18 +50,6 @@ class LeadSerializer(serializers.ModelSerializer):
             fields.append("course_name")
 
         return fields
-
-    def get_lead_status_display(self, obj):
-        return obj.get_lead_status_display()
-
-    def get_lead_category_display(self, obj):
-        return obj.get_lead_category_display()
-
-    def get_priority_status_display(self, obj):
-        if not obj.priority_status:
-            return "Priority Pending"
-
-        return obj.get_priority_status_display()
 
     def validate(self, data):
 
@@ -192,8 +195,7 @@ class LeadSerializer(serializers.ModelSerializer):
         return data
 
 
-class LeadSerializerListDisplay(serializers.ModelSerializer):
-    lead_status_display = serializers.SerializerMethodField()
+class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     salesperson_first_name = serializers.CharField(source='salesperson.first_name', read_only=True, default=None)
     salesperson_last_name = serializers.CharField(source='salesperson.last_name', read_only=True, default=None)
     quotation_number = serializers.CharField(source='quotation.quotation_number', read_only=True, default=None)
@@ -221,9 +223,6 @@ class LeadSerializerListDisplay(serializers.ModelSerializer):
             if custom_field not in fields:
                 fields.append(custom_field)
         return fields
-    
-    def get_lead_status_display(self, obj):
-        return obj.get_lead_status_display()
 
     def get_this_month_followup_count(self, obj):
         if hasattr(obj, 'this_month_followup_count'):
@@ -249,8 +248,7 @@ class LeadSerializerListDisplay(serializers.ModelSerializer):
     def get_followup_date(self, obj):
         return self.get_this_month_followup_date(obj) or self.get_latest_followup_date(obj)
 
-class LeadSerializerDetailDisplay(serializers.ModelSerializer):
-    lead_status_display = serializers.SerializerMethodField()
+class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     salesperson_detail = SalesPersonSerializer(source='salesperson', read_only=True, default=None)
     location_name = serializers.CharField(source='location.name', read_only=True, default=None)
     quotation = serializers.CharField(source='quotation.quotation_number', read_only=True, default=None)
@@ -277,9 +275,6 @@ class LeadSerializerDetailDisplay(serializers.ModelSerializer):
             if custom_field not in fields:
                 fields.append(custom_field)
         return fields
-    
-    def get_lead_status_display(self, obj):
-        return obj.get_lead_status_display()
 
     def get_this_month_followup_count(self, obj):
         if hasattr(obj, 'this_month_followup_count'):
@@ -472,7 +467,7 @@ class LeadReportSerializer(serializers.ModelSerializer):
         return None
 
 
-class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
+class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     course_name = serializers.CharField(
         source='course.title',
         read_only=True,
@@ -493,9 +488,6 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
         allow_null=True
     )
 
-    lead_category_display = serializers.SerializerMethodField()
-    priority_status_display = serializers.SerializerMethodField()
-    lead_status_display = serializers.SerializerMethodField()
     salesperson_name = serializers.SerializerMethodField()
     lead_source_name = serializers.SerializerMethodField()
 
@@ -531,18 +523,6 @@ class AcademicLeadDashboardSerializer(serializers.ModelSerializer):
             'lead_source_name',
             'notes',
         ]
-
-    def get_lead_category_display(self, obj):
-        return obj.get_lead_category_display()
-
-    def get_priority_status_display(self, obj):
-        if not obj.priority_status:
-            return "Priority Pending"
-
-        return obj.get_priority_status_display()
-
-    def get_lead_status_display(self, obj):
-        return obj.get_lead_status_display()
 
     def get_salesperson_name(self, obj):
         if obj.salesperson:

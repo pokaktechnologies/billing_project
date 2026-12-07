@@ -62,3 +62,59 @@ def get_leads_count_summary(leads_qs):
         },
         "by_status": by_status,
     }
+
+
+LEAD_CATEGORY_ALIASES = {
+    "client": "client",
+    "clients": "client",
+    "intern": "intern",
+    "interns": "intern",
+    "student": "intern",
+    "students": "intern",
+    "other": "other",
+    "others": "other",
+}
+
+
+def apply_lead_priority_and_category_filters(
+    leads_qs,
+    priority_status=None,
+    lead_category=None,
+):
+    """
+    Apply normalized priority_status and lead_category filters to a Lead queryset.
+    Supports 'all', comma-separated values, and user-friendly aliases such as 'student' -> 'intern'
+    and 'priority_pending'/'null' -> NULL/empty priority_status.
+    """
+    if lead_category:
+        cat_tokens = [
+            token.strip().lower()
+            for token in str(lead_category).split(",")
+            if token.strip()
+        ]
+        if cat_tokens and "all" not in cat_tokens:
+            mapped_categories = [
+                LEAD_CATEGORY_ALIASES.get(token, token) for token in cat_tokens
+            ]
+            leads_qs = leads_qs.filter(lead_category__in=mapped_categories)
+
+    if priority_status:
+        prio_tokens = [
+            token.strip().lower()
+            for token in str(priority_status).split(",")
+            if token.strip()
+        ]
+        if prio_tokens and "all" not in prio_tokens:
+            prio_query = Q()
+            for token in prio_tokens:
+                if token in {"priority_pending", "pending", "null", "none", "unassigned"}:
+                    prio_query |= Q(priority_status__isnull=True) | Q(priority_status="")
+                elif token in {"hot", "prospect", "prospects"}:
+                    prio_query |= Q(priority_status="hot")
+                elif token in {"cold", "cool"}:
+                    prio_query |= Q(priority_status__in=["cold", "cool"])
+                else:
+                    prio_query |= Q(priority_status=token)
+            leads_qs = leads_qs.filter(prio_query)
+
+    return leads_qs

@@ -10,6 +10,7 @@ class MemberSerializer(serializers.ModelSerializer):
     )
 
     full_name = serializers.SerializerMethodField()
+    employee_id = serializers.SerializerMethodField()
     department = serializers.CharField(
         source='user.staff_profile.job_detail.department.name',
         read_only=True
@@ -30,13 +31,18 @@ class MemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = Member
         fields = [
-            'id', 'user', 'full_name', 'department', 'role',
+            'id', 'employee_id', 'user', 'full_name', 'department', 'role',
             'phone_number', 'email', 'status', 'is_active', 'created_at'
         ]
         read_only_fields = ['created_at', 'full_name', 'department', 'role', 'phone_number', 'email']
 
     def get_full_name(self, obj):
         return f"{obj.user.first_name} {obj.user.last_name}".strip()
+
+    def get_employee_id(self, obj):
+        staff_profile = getattr(obj.user, 'staff_profile', None)
+        job_detail = getattr(staff_profile, 'job_detail', None) if staff_profile else None
+        return getattr(job_detail, 'employee_id', None)
 
     def validate_user(self, user):
         existing = Member.objects.filter(user=user).first()

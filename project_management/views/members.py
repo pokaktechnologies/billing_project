@@ -21,7 +21,11 @@ class MembersView(BaseAPIView):
 
     def get(self, request):
         status_filter = request.query_params.get('status')
-        members = Member.objects.all().order_by('-created_at')
+        members = Member.objects.select_related(
+            'user',
+            'user__staff_profile',
+            'user__staff_profile__job_detail',
+        ).all().order_by('-created_at')
         if status_filter:
             members = members.filter(status=status_filter)
         serializer = MemberSerializer(members, many=True)

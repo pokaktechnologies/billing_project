@@ -197,7 +197,18 @@ class BatchNumberPreviewAPIView(APIView):
         return Response({"batch_number": batch_number})
     
 class BatchListCreateAPIView(generics.ListCreateAPIView):
-    queryset         = Batch.objects.select_related("course").prefetch_related("faculties__user__user")
+    # queryset         = Batch.objects.select_related("course").prefetch_related("faculties__user__user")
+    def get_queryset(self):
+        queryset = Batch.objects.select_related("course").prefetch_related(
+            "faculties__user__user"
+        )
+
+        try:
+            faculty = self.request.user.staff_profile.faculty_profile
+        except AttributeError:
+            return queryset.none()
+
+        return queryset.filter(faculties=faculty).distinct()
     serializer_class = BatchSerializer
     permission_classes = [IsAuthenticated]
     filter_backends  = [DjangoFilterBackend, SearchFilter]

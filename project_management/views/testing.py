@@ -391,18 +391,35 @@ class BugStatusUpdateAPIView(APIView):
 
                 # Only Fixed bugs can be closed.
                 # if new_status == 'closed' and old_status != 'fixed':
+                #     return Response(
+                #         {
+                #             "status": "0",
+                #             "message": "Only a fixed bug can be closed"
+                #         },
+                #         status=status.HTTP_400_BAD_REQUEST
+                #     )
 
-                # Only fixed bugs can be verified or closed.
-                if new_status in ['verified', 'closed'] and old_status != 'fixed':
+                # Fixed bugs can be verified.
+                if new_status == 'verified' and old_status != 'fixed':
                     return Response(
                         {
                             "status": "0",
-                            "message": "Only a fixed bug can be verified or closed"
+                            "message": "Only a fixed bug can be verified"
                         },
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-                # Only Fixed or Closed bugs can be reopened.
+                # only verified bugs can be closed.
+                if new_status == 'closed' and old_status != 'verified':
+                    return Response(
+                        {
+                            "status": "0",
+                            "message": "Only a verified bug can be closed"
+                        },
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                # Only verified or Fixed or Closed bugs can be reopened.
                 if new_status == 'reopen' and old_status not in [
                     'fixed',
                     'closed',

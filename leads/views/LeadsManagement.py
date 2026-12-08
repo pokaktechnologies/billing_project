@@ -7,7 +7,7 @@ from ..views.LeadsViews import SalesPersonBaseView
 from ..serializers.LeadsSerializers import *
 from accounts.models import SalesPerson, StaffProfile
 from datetime import datetime, time
-from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters
+from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters, apply_lead_sorting
 from ..notifications import create_lead_assigned_notification
 
 
@@ -91,21 +91,9 @@ class AdminLeadsView(APIView):
             
 
         # --- Sorting ---
-        sort_by = request.query_params.get("sort_by", "date").lower()
-        sort_order = request.query_params.get("sort_order", "desc").lower()
-
-        if sort_order not in ["asc", "desc"]:
-            sort_order = "desc"
-
-        if sort_by == "lead_number":
-            order_field = "lead_number"  # Replace with your actual model field
-        else:
-            order_field = "lead_date"
-
-        if sort_order == "desc":
-            order_field = f"-{order_field}"
-
-        leads = leads.order_by(order_field)
+        sort_by = request.query_params.get("sort_by", "lead_number")
+        sort_order = request.query_params.get("sort_order", "desc")
+        leads = apply_lead_sorting(leads, sort_by=sort_by, sort_order=sort_order)
 
         # Count summary on filtered leads
         summary = get_leads_count_summary(leads)

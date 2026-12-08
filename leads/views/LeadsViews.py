@@ -17,7 +17,7 @@ from attendance.serializers import DailyAttendanceSessionDetailSerializer
 
 from ..models import *
 from ..serializers.LeadsSerializers import *
-from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters
+from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters, apply_lead_sorting
 from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
 
@@ -135,7 +135,9 @@ class StaffLeadView(APIView):
             ),
             latest_followup_date=Max('follow_ups__date'),
         )
-        leads = leads.order_by('-lead_date')
+        sort_by = request.query_params.get('sort_by', 'lead_number')
+        sort_order = request.query_params.get('sort_order', 'desc')
+        leads = apply_lead_sorting(leads, sort_by=sort_by, sort_order=sort_order)
 
         # Pagination 
         paginator = Pagination()

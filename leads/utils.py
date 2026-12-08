@@ -1,4 +1,5 @@
-from django.db.models import Count, Q
+from django.db.models import Count, DateField, F, Q
+from django.db.models.functions import Cast, Coalesce
 from .models import ActivityLog, Lead
 
 
@@ -118,3 +119,46 @@ def apply_lead_priority_and_category_filters(
             leads_qs = leads_qs.filter(prio_query)
 
     return leads_qs
+
+
+def apply_lead_sorting(leads_qs, sort_by="lead_number", sort_order="desc"):
+    """
+    Sort leads cleanly with deterministic secondary ordering by created_at and id.
+    - 'lead_number' (default): orders by lead_number (nulls last), then id.
+    - 'date': orders by effective date (lead_date falling back to created_at date), then created_at and id.
+    - 'id' / 'created_at' / 'latest': orders by id directly.
+    """
+    sort_by_norm = (sort_by or "lead_number").strip().lower()
+    sort_order_norm = (sort_order or "desc").strip().lower()
+    if sort_order_norm not in ("asc", "desc"):
+        sort_order_norm = "desc"
+
+    is_desc = sort_order_norm == "desc"
+
+    if sort_by_norm == "lead_number":
+        primary_expr = (
+            F("lead_number").desc(nulls_last=True)
+            if is_desc
+            else F("lead_number").asc(nulls_last=True)
+        )
+        return leads_qs.order_by(
+            primary_expr,
+            "-id" if is_desc else "id",
+        )
+
+    if sort_by_norm in ("id", "latest", "created_at"):
+        return leads_qs.order_by(
+            "-id" if is_desc else "id",
+        )
+
+    leads_qs = leads_qs.annotate(
+        effective_lead_date=Coalesce(
+            "lead_date",
+            Cast("created_at", output_field=DateField()),
+        )
+    )
+    return leads_qs.order_by(
+        "-effective_lead_date" if is_desc else "effective_lead_date",
+        "-created_at" if is_desc else "created_at",
+        "-id" if is_desc else "id",
+    )

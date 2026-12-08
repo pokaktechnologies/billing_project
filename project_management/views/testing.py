@@ -363,6 +363,7 @@ class BugStatusUpdateAPIView(APIView):
 
                 # Original reporter can verify or reopen bugs.
                 tester_statuses = [
+                    'verified',
                     'closed',
                     'reopen',
                     'open',
@@ -389,11 +390,14 @@ class BugStatusUpdateAPIView(APIView):
                     )
 
                 # Only Fixed bugs can be closed.
-                if new_status == 'closed' and old_status != 'fixed':
+                # if new_status == 'closed' and old_status != 'fixed':
+
+                # Only fixed bugs can be verified or closed.
+                if new_status in ['verified', 'closed'] and old_status != 'fixed':
                     return Response(
                         {
                             "status": "0",
-                            "message": "Only a fixed bug can be closed"
+                            "message": "Only a fixed bug can be verified or closed"
                         },
                         status=status.HTTP_400_BAD_REQUEST
                     )
@@ -401,12 +405,13 @@ class BugStatusUpdateAPIView(APIView):
                 # Only Fixed or Closed bugs can be reopened.
                 if new_status == 'reopen' and old_status not in [
                     'fixed',
-                    'closed'
+                    'closed',
+                    'verified'
                 ]:
                     return Response(
                         {
                             "status": "0",
-                            "message": "Only fixed or closed bugs can be reopened"
+                            "message": "Only fixed, verified or closed bugs can be reopened"
                         },
                         status=status.HTTP_400_BAD_REQUEST
                     )
@@ -420,7 +425,8 @@ class BugStatusUpdateAPIView(APIView):
                     bug.fixed_at = timezone.now()
                     bug.verified_at = None
 
-                elif new_status == 'closed':
+                # elif new_status == 'closed':
+                elif new_status in ['closed', 'verified']:
 
                     bug.verified_at = timezone.now()
 

@@ -115,6 +115,46 @@ class Lead(models.Model):
         return f"{self.name} - {self.lead_number}"
 
 
+class LeadSalespersonHistory(models.Model):
+    """Audit trail of salesperson assignments and reassignments for a lead."""
+
+    lead = models.ForeignKey(
+        Lead,
+        on_delete=models.CASCADE,
+        related_name='salesperson_history',
+    )
+    salesperson = models.ForeignKey(
+        SalesPerson,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lead_assignment_histories',
+    )
+    previous_salesperson = models.ForeignKey(
+        SalesPerson,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lead_previous_assignment_histories',
+    )
+    salesperson_name = models.CharField(max_length=255, blank=True, null=True)
+    previous_salesperson_name = models.CharField(max_length=255, blank=True, null=True)
+    assigned_by = models.ForeignKey(
+        CustomUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lead_salesperson_assignments',
+    )
+    assigned_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-assigned_at', '-id']
+
+    def __str__(self):
+        return f"{self.lead.name} -> {self.salesperson_name or 'Unassigned'} @ {self.assigned_at}"
+
+
 class FollowUp(models.Model):
     FOLLOWUP_TYPES = ["call", "meeting", "email", "whatsapp"]
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name='follow_ups')

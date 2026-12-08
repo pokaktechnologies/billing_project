@@ -1,6 +1,6 @@
 from django.db.models import Count, DateField, F, Q
 from django.db.models.functions import Cast, Coalesce
-from .models import ActivityLog, Lead
+from .models import ActivityLog, Lead, LeadSalespersonHistory
 
 
 def log_activity(lead, activity_type, action, model=None, obj_id=None):
@@ -162,3 +162,52 @@ def apply_lead_sorting(leads_qs, sort_by="lead_number", sort_order="desc"):
         "-created_at" if is_desc else "created_at",
         "-id" if is_desc else "id",
     )
+
+
+def format_salesperson_name(salesperson):
+    """Return a clean display name for a SalesPerson instance or None."""
+    if not salesperson:
+        return None
+    return f"{salesperson.first_name or ''} {salesperson.last_name or ''}".strip() or None
+
+
+def record_salesperson_history(
+    lead,
+    salesperson,
+    previous_salesperson=None,
+    assigned_by=None,
+):
+    """Create a LeadSalespersonHistory entry when a lead's salesperson is assigned or changed."""
+    new_sp_id = salesperson.id if salesperson else None
+    prev_sp_id = previous_salesperson.id if previous_salesperson else None
+    if new_sp_id == prev_sp_id:
+        return None
+
+    return LeadSalespersonHistory.objects.create(
+        lead=lead,
+        salesperson=salesperson,
+        previous_salesperson=previous_salesperson,
+        salesperson_name=format_salesperson_name(salesperson),
+        previous_salesperson_name=format_salesperson_name(previous_salesperson),
+        assigned_by=assigned_by,
+    )
+
+
+def record_bulk_salesperson_history(lead_prev_pairs, salesperson, assigned_by=None):
+    """Bulk-create LeadSalespersonHistory entries after a bulk QuerySet assignment."""
+    new_sp_name = format_salesperson_name(salesperson)
+    entries = [
+        LeadSalespersonHistory(
+            lead=lead,
+            salesperson=salesperson,
+            previous_salesperson=prev_sp,
+            salesperson_name=new_sp_name,
+            previous_salesperson_name=format_salesperson_name(prev_sp),
+            assigned_by=assigned_by,
+        )
+        for lead, prev_sp in lead_prev_pairs
+        if (salesperson.id if salesperson else None) != (prev_sp.id if prev_sp else None)
+    ]
+    if entries:
+        LeadSalespersonHistory.objects.bulk_create(entries)
+    return entries

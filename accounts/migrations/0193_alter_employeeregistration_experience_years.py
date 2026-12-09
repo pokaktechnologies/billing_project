@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounts", "0191_alter_modulepermission_module_name"),
+        ("accounts", "0192_alter_modulepermission_module_name"),
     ]
 
     operations = [

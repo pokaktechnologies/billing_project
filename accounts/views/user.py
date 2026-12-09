@@ -665,14 +665,17 @@ class StaffCountView(APIView):
 
     def get(self, request):
         staff = StaffProfile.objects.filter(job_detail__isnull=False)
+        employees = staff.exclude(job_detail__job_type="internship")
+        interns = staff.filter(job_detail__job_type="internship")
 
         return Response({
             "status": "1",
             "message": "Staff counts fetched successfully",
             "data": {
-                "total_staff": staff.count(),
-                "total_interns": staff.filter(job_detail__job_type="internship").count(),
-                "active_staff": staff.filter(job_detail__status="active").count(),
+                "total_staff": employees.count(),
+                "active_staff": employees.filter(job_detail__status="active").count(),
+                "total_interns": interns.count(),
+                "active_interns": interns.filter(job_detail__status="active").count(),
             }
         }, status=status.HTTP_200_OK)
 

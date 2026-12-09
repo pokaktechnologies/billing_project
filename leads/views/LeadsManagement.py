@@ -32,6 +32,7 @@ class AdminLeadsView(APIView):
         # --- Filters ---
         salesperson_filter = request.query_params.get("salesperson")  # "null", "not_null"
         lead_source = request.query_params.get("lead_source")         # numeric id
+        campaign_reference = request.query_params.get("campaign_reference")  # numeric id
         start_date = request.query_params.get("start_date")           # YYYY-MM-DD
         end_date = request.query_params.get("end_date")               # YYYY-MM-DD
         name = request.query_params.get("name")                       # string search
@@ -64,6 +65,10 @@ class AdminLeadsView(APIView):
         # Filter by lead source
         if lead_source:
             leads = leads.filter(lead_source=lead_source)
+
+        # Filter by campaign reference
+        if campaign_reference:
+            leads = leads.filter(campaign_reference_id=campaign_reference)
 
         # Filter by name (case-insensitive)
         if name:

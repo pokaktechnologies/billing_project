@@ -67,6 +67,7 @@ class StaffLeadView(APIView):
 
         # --- Filters ---
         lead_source = request.query_params.get('lead_source')
+        campaign_reference = request.query_params.get('campaign_reference')
         location = request.query_params.get('location')
         lead_type = request.query_params.get('lead_type')  # my_lead / assigned_lead
         start_date = request.query_params.get('start_date')  # yyyy-mm-dd
@@ -92,6 +93,9 @@ class StaffLeadView(APIView):
             
         if lead_source:
             leads = leads.filter(lead_source=lead_source)
+
+        if campaign_reference:
+            leads = leads.filter(campaign_reference_id=campaign_reference)
 
         if location:
             leads = leads.filter(location=location)

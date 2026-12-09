@@ -31,6 +31,11 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
         read_only=True,
         default=None
     )
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
+        read_only=True,
+        default=None
+    )
 
     class Meta:
         model = Lead
@@ -46,8 +51,9 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             info
         )
 
-        if "course_name" not in fields:
-            fields.append("course_name")
+        for extra_field in ("course_name", "campaign_reference_name"):
+            if extra_field not in fields:
+                fields.append(extra_field)
 
         return fields
 
@@ -159,6 +165,11 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             getattr(self.instance, 'lead_source', None)
         )
 
+        campaign_reference = data.get(
+            'campaign_reference',
+            getattr(self.instance, 'campaign_reference', None)
+        )
+
         source_code = data.get(
             'source_code',
             getattr(self.instance, 'source_code', None)
@@ -169,9 +180,28 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             getattr(self.instance, 'source_text', None)
         )
 
+        if campaign_reference and not lead_source:
+            lead_source = campaign_reference.source
+            data['lead_source'] = lead_source
+
         if not lead_source:
+            data['campaign_reference'] = None
             data['source_code'] = None
             data['source_text'] = None
+        elif campaign_reference:
+            if campaign_reference.source_id != lead_source.id:
+                if 'campaign_reference' not in data and 'lead_source' in data:
+                    data['campaign_reference'] = None
+                else:
+                    raise serializers.ValidationError({
+                        'campaign_reference': (
+                            'Selected campaign reference does not belong to the selected lead source.'
+                        )
+                    })
+            active_ref = data.get('campaign_reference', campaign_reference)
+            if active_ref and ('campaign_reference' in data or not (source_text or '').strip()):
+                if not (data.get('source_text') or '').strip():
+                    data['source_text'] = active_ref.campaign_reference
 
         # ----------------------------------------
         # PRIORITY STATUS VALIDATION
@@ -223,6 +253,7 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
     qoutation_grand_total = serializers.DecimalField(source='quotation.grand_total', read_only=True, default=None, max_digits=10, decimal_places=2)
     course_name = serializers.CharField(source='course.title', read_only=True, default=None)
     lead_source_name = serializers.CharField(source='lead_source.name', read_only=True, default=None)
+    campaign_reference_name = serializers.CharField(source='campaign_reference.campaign_reference', read_only=True, default=None)
     this_month_followup_count = serializers.SerializerMethodField()
     this_month_followup_date = serializers.SerializerMethodField()
     followup_date = serializers.SerializerMethodField()
@@ -236,11 +267,11 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
         fields = super().get_field_names(declared_fields, info)
         for custom_field in [
             "course_name",
+            "campaign_reference_name",
             "this_month_followup_count",
             "this_month_followup_date",
             "followup_date",
             "latest_followup_date",
-            "salesperson_history",
         ]:
             if custom_field not in fields:
                 fields.append(custom_field)
@@ -317,6 +348,7 @@ class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSeria
     location_name = serializers.CharField(source='location.name', read_only=True, default=None)
     quotation = serializers.CharField(source='quotation.quotation_number', read_only=True, default=None)
     lead_source_name = serializers.CharField(source='lead_source.name', read_only=True, default=None)
+    campaign_reference_name = serializers.CharField(source='campaign_reference.campaign_reference', read_only=True, default=None)
     course_name = serializers.CharField(source='course.title', read_only=True, default=None)
     this_month_followup_count = serializers.SerializerMethodField()
     this_month_followup_date = serializers.SerializerMethodField()
@@ -331,6 +363,7 @@ class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSeria
         fields = super().get_field_names(declared_fields, info)
         for custom_field in [
             "course_name",
+            "campaign_reference_name",
             "this_month_followup_count",
             "this_month_followup_date",
             "followup_date",
@@ -555,6 +588,11 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
 
     salesperson_name = serializers.SerializerMethodField()
     lead_source_name = serializers.SerializerMethodField()
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
+        read_only=True,
+        default=None
+    )
 
     class Meta:
         model = Lead
@@ -587,6 +625,10 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
             'salesperson_name',
             'lead_source',
             'lead_source_name',
+            'campaign_reference',
+            'campaign_reference_name',
+            'source_text',
+            'source_code',
             'notes',
         ]
 

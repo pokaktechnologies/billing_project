@@ -69,6 +69,13 @@ def serialize_assigned_lead_details(lead_obj):
         "location_name": lead_obj.location.name if lead_obj.location_id and lead_obj.location else None,
         "lead_source_id": lead_obj.lead_source_id,
         "lead_source_name": lead_obj.lead_source.name if lead_obj.lead_source_id and lead_obj.lead_source else None,
+        "campaign_reference_id": lead_obj.campaign_reference_id,
+        "campaign_reference_name": (
+            lead_obj.campaign_reference.campaign_reference
+            if lead_obj.campaign_reference_id and lead_obj.campaign_reference
+            else None
+        ),
+        "source_text": lead_obj.source_text,
         "lead_date": str(lead_obj.lead_date) if lead_obj.lead_date else None,
         "notes": lead_obj.notes,
     }

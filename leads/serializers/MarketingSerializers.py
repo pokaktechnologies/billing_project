@@ -28,12 +28,63 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = ['id', 'name', 'source']
 
+
+class CampaignReferenceSerializer(serializers.ModelSerializer):
+    source_name = serializers.CharField(source='source.name', read_only=True)
+    status_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CampaignReference
+        fields = [
+            'id',
+            'source',
+            'source_name',
+            'campaign_reference',
+            'is_active',
+            'status_label',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'source_name', 'status_label', 'created_at']
+
+    def get_status_label(self, obj):
+        return 'Active' if obj.is_active else 'Inactive'
+
+    def validate_campaign_reference(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError('Campaign reference is required.')
+        return cleaned
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        source = attrs.get('source', getattr(self.instance, 'source', None))
+        ref = attrs.get(
+            'campaign_reference',
+            getattr(self.instance, 'campaign_reference', None),
+        )
+        if source and ref:
+            qs = CampaignReference.objects.filter(
+                source=source,
+                campaign_reference__iexact=ref,
+            )
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError({
+                    'campaign_reference': (
+                        'This campaign reference already exists under the selected lead source.'
+                    )
+                })
+        return attrs
+
+
 class DisplaySourceSerializer(serializers.ModelSerializer):
     categories = CategorySerializer(many=True, read_only=True)
+    campaign_references = CampaignReferenceSerializer(many=True, read_only=True)
 
     class Meta:
         model = Source
-        fields = ['id', 'name', 'categories']
+        fields = ['id', 'name', 'categories', 'campaign_references']
 
 class CategoryReportSerializer(serializers.Serializer):
     category_id = serializers.IntegerField()

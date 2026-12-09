@@ -204,6 +204,100 @@ class CategoryDetailAPIView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
 
+class CampaignReferenceAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = CampaignReference.objects.select_related('source').all()
+
+        source_id = request.query_params.get('source') or request.query_params.get('source_id')
+        status_param = (request.query_params.get('status') or '').strip().lower()
+        is_active_param = (request.query_params.get('is_active') or '').strip().lower()
+        search = (request.query_params.get('search') or '').strip()
+
+        if source_id:
+            queryset = queryset.filter(source_id=source_id)
+
+        if status_param in ('active', 'true', '1') or is_active_param in ('true', '1', 'active'):
+            queryset = queryset.filter(is_active=True)
+        elif status_param in ('inactive', 'false', '0') or is_active_param in ('false', '0', 'inactive'):
+            queryset = queryset.filter(is_active=False)
+
+        if search:
+            queryset = queryset.filter(
+                Q(campaign_reference__icontains=search) | Q(source__name__icontains=search)
+            )
+
+        serializer = CampaignReferenceSerializer(queryset, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        serializer = CampaignReferenceSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CampaignReferenceDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self, pk):
+        try:
+            return CampaignReference.objects.select_related('source').get(pk=pk)
+        except CampaignReference.DoesNotExist:
+            return None
+
+    def get(self, request, pk):
+        campaign = self.get_object(pk)
+        if not campaign:
+            return Response({'error': 'Campaign reference not found'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = CampaignReferenceSerializer(campaign)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        campaign = self.get_object(pk)
+        if not campaign:
+            return Response({'error': 'Campaign reference not found'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = CampaignReferenceSerializer(campaign, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def put(self, request, pk):
+        campaign = self.get_object(pk)
+        if not campaign:
+            return Response({'error': 'Campaign reference not found'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = CampaignReferenceSerializer(campaign, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        campaign = self.get_object(pk)
+        if not campaign:
+            return Response({
+                "status": "0",
+                "message": "Campaign reference not found",
+                "errors": f"Campaign reference with id {pk} does not exist",
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            campaign.delete()
+            return Response({
+                "status": "1",
+                "message": "Campaign reference deleted successfully",
+            }, status=status.HTTP_204_NO_CONTENT)
+        except Exception as e:
+            return Response({
+                "status": "0",
+                "message": "Campaign reference deletion failed",
+                "errors": str(e),
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+
 class MarketingReportAPIView(APIView):
     permission_classes = [IsAuthenticated]
 

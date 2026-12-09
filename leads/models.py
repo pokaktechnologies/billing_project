@@ -70,6 +70,13 @@ class Lead(models.Model):
     # -------------------
     lead_number = models.CharField(max_length=50, unique=True,null=True, blank=True)  # Lead Number
     lead_source = models.ForeignKey('Source', on_delete=models.PROTECT, blank=True, null=True)  # Lead Source
+    campaign_reference = models.ForeignKey(
+        'CampaignReference',
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='leads',
+    )
     source_text = models.CharField(max_length=255, blank=True, null=True)  # Additional remark
     source_code = models.CharField(max_length=100, blank=True, null=True)
     salesperson = models.ForeignKey(SalesPerson, on_delete=models.PROTECT, blank=True, null=True)
@@ -251,6 +258,26 @@ class Category(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.source.name})"
+
+
+class CampaignReference(models.Model):
+    """Manual campaign reference strings grouped under a Lead Source (e.g. '4M-COURSE-25/11/202')."""
+
+    source = models.ForeignKey(
+        Source,
+        on_delete=models.PROTECT,
+        related_name='campaign_references',
+    )
+    campaign_reference = models.CharField(max_length=255)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ('campaign_reference', 'source')
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f"{self.campaign_reference} ({self.source.name})"
 
 
 # -------------------

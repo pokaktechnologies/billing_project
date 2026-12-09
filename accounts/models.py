@@ -1545,7 +1545,13 @@ class EmployeeRegistration(models.Model):
         blank=True,
         related_name='converted_registrations'
     )
-    experience_years = models.PositiveIntegerField(blank=True, null=True)
+    experience_years = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        blank=True,
+        null=True,
+        help_text="Total professional experience in years, including decimals (for example, 1.5).",
+    )
     applied_position = models.CharField(max_length=100, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

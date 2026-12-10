@@ -230,7 +230,7 @@ class AcademicPendingDashboardAPIView(APIView):
                 title=f"{student_name} - Batch Assignment Pending ({course_title})",
                 description=f"Student is enrolled in '{course_title}', but has not been assigned to any running batch.",
                 urgency="high",
-                record_id=enr.id,
+                record_id=enr.student_id,
                 item_id=f"adm_no_batch_{enr.id}",
                 created_at=timezone.make_aware(timezone.datetime.combine(enr.enrollment_date, timezone.datetime.min.time())) if enr.enrollment_date else None,
                 action_url=f"/internship/enrollments/{enr.id}/",

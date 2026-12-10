@@ -22,7 +22,8 @@ from django.core.mail import send_mail
 from django.core.paginator import EmptyPage, Paginator
 import random
 from django.conf import settings
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Value
+from django.db.models.functions import Concat
 from hr_section.models import Enquiry
 from hr_section.serializers import EnquirySerializer
 from internship.models import Student
@@ -354,6 +355,12 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             'staff_profile__salespersons',
         ).prefetch_related(
             'module_permissions'
+        ).annotate(
+            full_name=Concat(
+                'first_name',
+                Value(' '),
+                'last_name',
+            )
         ).order_by('-id')
         if period_id:
             staff_users = staff_users.exclude(
@@ -374,9 +381,11 @@ class CreateStaffWithPermissionsView(BaseAPIView):
 
         # Filter: name/email/employee_id
         if search:
+            search = " ".join(search.split())
             staff_users = staff_users.filter(
                 Q(first_name__icontains=search) |
                 Q(last_name__icontains=search) |
+                Q(full_name__icontains=search) |
                 Q(email__icontains=search) |
                 Q(staff_profile__job_detail__employee_id__icontains=search)
             )

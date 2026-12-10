@@ -1342,11 +1342,19 @@ class QuotationOrderAPI(BaseAPIView):
         from_date = request.query_params.get('from_date')
         to_date = request.query_params.get('to_date')
         search = request.query_params.get('search')
+        client = request.query_params.get('client')
+        salesperson = request.query_params.get('salesperson')
 
         if from_date and to_date:
             quotations = quotations.filter(quotation_date__range=[from_date, to_date])
         if search:
             quotations = quotations.filter(customer_name__icontains=search)
+
+        if client:
+            quotations = quotations.filter(client__id=client)
+
+        if salesperson:
+            quotations = quotations.filter(client__salesperson_id=salesperson)
 
         serializer = QuotationOrderSerializer(quotations, many=True)
         return Response({"status": "1", "data": serializer.data}, status=status.HTTP_200_OK)

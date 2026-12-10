@@ -1287,7 +1287,13 @@ class EmployeeRegistrationCreateView(APIView):
         search = (request.query_params.get('search') or '').strip()
         gender = (request.query_params.get('gender') or '').strip()
 
-        registrations_queryset = EmployeeRegistration.objects.all()
+        registrations_queryset = EmployeeRegistration.objects.annotate(
+            full_name=Concat(
+                'first_name',
+                Value(' '),
+                'last_name',
+            )
+        )
 
         # Summary counts for the Staff Registration page. These counts are
         # intentionally global so the cards show the overall registration
@@ -1299,17 +1305,19 @@ class EmployeeRegistrationCreateView(APIView):
         )
 
         if search:
+            normalized_search = " ".join(search.split())
             # Support pasted full names and repeated spaces, e.g. 
             # "Salwin sibi K". Each term may match any searchable field.
-            search_query = Q()
-            for term in search.split():
-                search_query &= (
+            search_query = Q(full_name__icontains=normalized_search)
+            term_query = Q()
+            for term in normalized_search.split():
+                term_query &= (
                     Q(first_name__icontains=term) |
                     Q(last_name__icontains=term) |
                     Q(email__icontains=term) |
                     Q(phone_number__icontains=term)
                 )
-            registrations_queryset = registrations_queryset.filter(search_query)
+            registrations_queryset = registrations_queryset.filter(search_query | term_query)
 
         if gender and gender.lower() not in {'all', 'all genders'}:
             registrations_queryset = registrations_queryset.filter(gender__iexact=gender)

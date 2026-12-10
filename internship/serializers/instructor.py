@@ -269,10 +269,13 @@ class StudyMaterialSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
     def validate(self, attrs):
-
-        file = attrs.get("file")
-        url = attrs.get("url")
+        # On partial updates, file and url are often omitted intentionally.
+        # Preserve the existing source unless the caller explicitly replaces it.
+        file = attrs.get("file", getattr(self.instance, "file", None))
+        url = attrs.get("url", getattr(self.instance, "url", None))
         batches = attrs.get("batches")
+        if batches is None and self.instance is not None:
+            batches = list(self.instance.batches.all())
 
         if not file and not url:
             raise serializers.ValidationError(

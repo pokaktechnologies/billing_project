@@ -17,7 +17,13 @@ from attendance.serializers import DailyAttendanceSessionDetailSerializer
 
 from ..models import *
 from ..serializers.LeadsSerializers import *
-from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters
+from ..utils import (
+    log_activity,
+    get_leads_count_summary,
+    apply_lead_priority_and_category_filters,
+    apply_lead_sorting,
+    record_salesperson_history,
+)
 from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
 
@@ -61,6 +67,7 @@ class StaffLeadView(APIView):
 
         # --- Filters ---
         lead_source = request.query_params.get('lead_source')
+        campaign_reference = request.query_params.get('campaign_reference')
         location = request.query_params.get('location')
         lead_type = request.query_params.get('lead_type')  # my_lead / assigned_lead
         start_date = request.query_params.get('start_date')  # yyyy-mm-dd
@@ -86,6 +93,9 @@ class StaffLeadView(APIView):
             
         if lead_source:
             leads = leads.filter(lead_source=lead_source)
+
+        if campaign_reference:
+            leads = leads.filter(campaign_reference_id=campaign_reference)
 
         if location:
             leads = leads.filter(location=location)
@@ -135,7 +145,9 @@ class StaffLeadView(APIView):
             ),
             latest_followup_date=Max('follow_ups__date'),
         )
-        leads = leads.order_by('-lead_date')
+        sort_by = request.query_params.get('sort_by', 'lead_number')
+        sort_order = request.query_params.get('sort_order', 'desc')
+        leads = apply_lead_sorting(leads, sort_by=sort_by, sort_order=sort_order)
 
         # Pagination 
         paginator = Pagination()
@@ -178,6 +190,7 @@ class StaffLeadView(APIView):
         serializer = LeadSerializer(data=request.data)
         if serializer.is_valid():
             lead = serializer.save(CustomUser=user, salesperson=salesperson , lead_type="my_lead")
+            record_salesperson_history(lead, salesperson, assigned_by=user)
             log_activity(
                 lead,
                 "created",
@@ -204,7 +217,11 @@ class StaffLeadDetailView(SalesPersonBaseView, APIView):
     def get_object(self, pk, salesperson):
         try:
             today = timezone.localdate()
-            return Lead.objects.annotate(
+            return Lead.objects.prefetch_related(
+                'salesperson_history__salesperson',
+                'salesperson_history__previous_salesperson',
+                'salesperson_history__assigned_by',
+            ).annotate(
                 this_month_followup_count=Count(
                     'follow_ups',
                     filter=Q(follow_ups__date__year=today.year, follow_ups__date__month=today.month),
@@ -248,10 +265,19 @@ class StaffLeadDetailView(SalesPersonBaseView, APIView):
 
         old_status = lead.lead_status
         old_status_display = lead.get_lead_status_display()
+        old_salesperson = lead.salesperson
+        old_salesperson_id = lead.salesperson_id
         serializer = LeadSerializer(lead, data=request.data, partial=True)
 
         if serializer.is_valid():
             serializer.save()
+            if lead.salesperson_id != old_salesperson_id:
+                record_salesperson_history(
+                    lead,
+                    lead.salesperson,
+                    previous_salesperson=old_salesperson,
+                    assigned_by=request.user,
+                )
             # Optional logging
             if 'lead_status' in request.data and old_status != lead.lead_status:
                 lead_status_display = lead.get_lead_status_display()

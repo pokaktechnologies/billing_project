@@ -1,5 +1,6 @@
-from django.db.models import Count, Q
-from .models import ActivityLog, Lead
+from django.db.models import Count, DateField, F, Q
+from django.db.models.functions import Cast, Coalesce
+from .models import ActivityLog, Lead, LeadSalespersonHistory
 
 
 def log_activity(lead, activity_type, action, model=None, obj_id=None):
@@ -118,3 +119,95 @@ def apply_lead_priority_and_category_filters(
             leads_qs = leads_qs.filter(prio_query)
 
     return leads_qs
+
+
+def apply_lead_sorting(leads_qs, sort_by="lead_number", sort_order="desc"):
+    """
+    Sort leads cleanly with deterministic secondary ordering by created_at and id.
+    - 'lead_number' (default): orders by lead_number (nulls last), then id.
+    - 'date': orders by effective date (lead_date falling back to created_at date), then created_at and id.
+    - 'id' / 'created_at' / 'latest': orders by id directly.
+    """
+    sort_by_norm = (sort_by or "lead_number").strip().lower()
+    sort_order_norm = (sort_order or "desc").strip().lower()
+    if sort_order_norm not in ("asc", "desc"):
+        sort_order_norm = "desc"
+
+    is_desc = sort_order_norm == "desc"
+
+    if sort_by_norm == "lead_number":
+        primary_expr = (
+            F("lead_number").desc(nulls_last=True)
+            if is_desc
+            else F("lead_number").asc(nulls_last=True)
+        )
+        return leads_qs.order_by(
+            primary_expr,
+            "-id" if is_desc else "id",
+        )
+
+    if sort_by_norm in ("id", "latest", "created_at"):
+        return leads_qs.order_by(
+            "-id" if is_desc else "id",
+        )
+
+    leads_qs = leads_qs.annotate(
+        effective_lead_date=Coalesce(
+            "lead_date",
+            Cast("created_at", output_field=DateField()),
+        )
+    )
+    return leads_qs.order_by(
+        "-effective_lead_date" if is_desc else "effective_lead_date",
+        "-created_at" if is_desc else "created_at",
+        "-id" if is_desc else "id",
+    )
+
+
+def format_salesperson_name(salesperson):
+    """Return a clean display name for a SalesPerson instance or None."""
+    if not salesperson:
+        return None
+    return f"{salesperson.first_name or ''} {salesperson.last_name or ''}".strip() or None
+
+
+def record_salesperson_history(
+    lead,
+    salesperson,
+    previous_salesperson=None,
+    assigned_by=None,
+):
+    """Create a LeadSalespersonHistory entry when a lead's salesperson is assigned or changed."""
+    new_sp_id = salesperson.id if salesperson else None
+    prev_sp_id = previous_salesperson.id if previous_salesperson else None
+    if new_sp_id == prev_sp_id:
+        return None
+
+    return LeadSalespersonHistory.objects.create(
+        lead=lead,
+        salesperson=salesperson,
+        previous_salesperson=previous_salesperson,
+        salesperson_name=format_salesperson_name(salesperson),
+        previous_salesperson_name=format_salesperson_name(previous_salesperson),
+        assigned_by=assigned_by,
+    )
+
+
+def record_bulk_salesperson_history(lead_prev_pairs, salesperson, assigned_by=None):
+    """Bulk-create LeadSalespersonHistory entries after a bulk QuerySet assignment."""
+    new_sp_name = format_salesperson_name(salesperson)
+    entries = [
+        LeadSalespersonHistory(
+            lead=lead,
+            salesperson=salesperson,
+            previous_salesperson=prev_sp,
+            salesperson_name=new_sp_name,
+            previous_salesperson_name=format_salesperson_name(prev_sp),
+            assigned_by=assigned_by,
+        )
+        for lead, prev_sp in lead_prev_pairs
+        if (salesperson.id if salesperson else None) != (prev_sp.id if prev_sp else None)
+    ]
+    if entries:
+        LeadSalespersonHistory.objects.bulk_create(entries)
+    return entries

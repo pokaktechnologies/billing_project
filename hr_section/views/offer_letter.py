@@ -174,6 +174,56 @@ class OfferLetterShareAPIView(APIView):
             )
 
 
+class OfferLetterAnnexureShareAPIView(APIView):
+    """Email a generated Annexure PDF to the offer letter recipient."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        offer = get_object_or_404(OfferLetter, pk=pk)
+        if not OfferLetterAnnexure.objects.filter(offer_letter=offer).exists():
+            return api_response(
+                status="0",
+                message="No annexure found for this offer letter.",
+            )
+
+        serializer = OfferLetterShareSerializer(data=request.data)
+        if not serializer.is_valid():
+            return api_response(
+                status="0",
+                message="Validation failed.",
+                data=serializer.errors,
+            )
+
+        email = serializer.validated_data["email"]
+        subject = serializer.validated_data["subject"]
+        message = serializer.validated_data.get("message", "")
+        pdf = serializer.validated_data["pdf"]
+
+        try:
+            mail = EmailMessage(
+                subject=subject,
+                body=message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[email],
+            )
+            mail.attach(pdf.name, pdf.read(), "application/pdf")
+            mail.send(fail_silently=False)
+
+            offer.status = StatusChoices.SENT
+            offer.save(update_fields=["status", "updated_at"])
+
+            return api_response(
+                message="Annexure sent successfully.",
+                data={"offer_letter_id": offer.id, "email": email},
+            )
+        except Exception as e:
+            return api_response(
+                status="0",
+                message="Failed to send annexure.",
+                data={"error": str(e)},
+            )
+
+
 class OfferLetterAnnexureAPIView(APIView):
     """
     Dedicated endpoint for managing the standalone Annexure for an Offer Letter.

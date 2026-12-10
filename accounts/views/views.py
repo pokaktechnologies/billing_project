@@ -1066,7 +1066,11 @@ class SalesPersonListCreateAPIView(BaseAPIView):
             )
 
         # -------- List --------
-        queryset = SalesPerson.objects.all()
+        queryset = SalesPerson.objects.select_related(
+            'assigned_staff',
+            'assigned_staff__user',
+            'assigned_staff__job_detail',
+        ).all()
 
         if search:
             queryset = queryset.filter(
@@ -1124,6 +1128,109 @@ class SalesPersonListCreateAPIView(BaseAPIView):
                 "deleted_salesperson_id": pk
             },
             status=status.HTTP_200_OK
+        )
+
+
+class ConvertStaffToSalesPersonAPIView(BaseAPIView):
+    """
+    Preview (GET) and convert (POST) an existing Staff Management member into a SalesPerson.
+    Accepts staff user ID (`id` from Staff Management) by default, or `StaffProfile.id`
+    when `?id_type=staff_profile` is passed.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def _resolve_staff_profile(self, pk, request):
+        id_type = (request.query_params.get("id_type") or "").strip().lower()
+        base_qs = StaffProfile.objects.select_related(
+            "user",
+            "job_detail",
+            "job_detail__department",
+            "salespersons",
+        )
+        if id_type == "staff_profile":
+            return get_object_or_404(base_qs, pk=pk)
+
+        staff_profile = base_qs.filter(user_id=pk, user__is_staff=True).first()
+        if staff_profile is None:
+            staff_profile = base_qs.filter(pk=pk).first()
+        if staff_profile is None:
+            return get_object_or_404(base_qs, pk=-1)
+        return staff_profile
+
+    def get(self, request, pk):
+        staff_profile = self._resolve_staff_profile(pk, request)
+        defaults = build_salesperson_defaults_from_staff(staff_profile)
+        existing_sp = getattr(staff_profile, "salespersons", None)
+        job_detail = getattr(staff_profile, "job_detail", None)
+
+        return Response(
+            {
+                "Status": "1",
+                "status": "1",
+                "message": "Success",
+                "data": {
+                    **defaults,
+                    "incentive": str(existing_sp.incentive) if existing_sp else "0.00",
+                    "staff_user_id": staff_profile.user_id,
+                    "staff_profile_id": staff_profile.id,
+                    "employee_id": job_detail.employee_id if job_detail else None,
+                    "department": (
+                        job_detail.department.name
+                        if job_detail and job_detail.department
+                        else None
+                    ),
+                    "is_already_salesperson": existing_sp is not None,
+                    "salesperson_id": existing_sp.id if existing_sp else None,
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request, pk):
+        staff_profile = self._resolve_staff_profile(pk, request)
+        existing_sp = getattr(staff_profile, "salespersons", None)
+        if existing_sp is not None:
+            return Response(
+                {
+                    "Status": "0",
+                    "status": "0",
+                    "message": "This staff member is already converted to a salesperson.",
+                    "salesperson_id": existing_sp.id,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        payload = (
+            request.data.copy()
+            if hasattr(request.data, "copy")
+            else dict(request.data)
+        )
+        payload["assigned_staff"] = staff_profile.id
+
+        serializer = SalesPersonSerializer(data=payload)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(
+                {
+                    "Status": "1",
+                    "status": "1",
+                    "message": "Staff converted to salesperson successfully.",
+                    "Data": [serializer.data],
+                    "data": serializer.data,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
+        return Response(
+            {
+                "Status": "0",
+                "status": "0",
+                "message": "Validation failed.",
+                "Data": serializer.errors,
+                "errors": serializer.errors,
+            },
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
 from leads.models import Lead

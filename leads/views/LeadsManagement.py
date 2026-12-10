@@ -7,7 +7,14 @@ from ..views.LeadsViews import SalesPersonBaseView
 from ..serializers.LeadsSerializers import *
 from accounts.models import SalesPerson, StaffProfile
 from datetime import datetime, time
-from ..utils import log_activity, get_leads_count_summary, apply_lead_priority_and_category_filters
+from ..utils import (
+    log_activity,
+    get_leads_count_summary,
+    apply_lead_priority_and_category_filters,
+    apply_lead_sorting,
+    record_salesperson_history,
+    record_bulk_salesperson_history,
+)
 from ..notifications import create_lead_assigned_notification
 
 
@@ -25,6 +32,7 @@ class AdminLeadsView(APIView):
         # --- Filters ---
         salesperson_filter = request.query_params.get("salesperson")  # "null", "not_null"
         lead_source = request.query_params.get("lead_source")         # numeric id
+        campaign_reference = request.query_params.get("campaign_reference")  # numeric id
         start_date = request.query_params.get("start_date")           # YYYY-MM-DD
         end_date = request.query_params.get("end_date")               # YYYY-MM-DD
         name = request.query_params.get("name")                       # string search
@@ -57,6 +65,10 @@ class AdminLeadsView(APIView):
         # Filter by lead source
         if lead_source:
             leads = leads.filter(lead_source=lead_source)
+
+        # Filter by campaign reference
+        if campaign_reference:
+            leads = leads.filter(campaign_reference_id=campaign_reference)
 
         # Filter by name (case-insensitive)
         if name:
@@ -91,21 +103,9 @@ class AdminLeadsView(APIView):
             
 
         # --- Sorting ---
-        sort_by = request.query_params.get("sort_by", "date").lower()
-        sort_order = request.query_params.get("sort_order", "desc").lower()
-
-        if sort_order not in ["asc", "desc"]:
-            sort_order = "desc"
-
-        if sort_by == "lead_number":
-            order_field = "lead_number"  # Replace with your actual model field
-        else:
-            order_field = "lead_date"
-
-        if sort_order == "desc":
-            order_field = f"-{order_field}"
-
-        leads = leads.order_by(order_field)
+        sort_by = request.query_params.get("sort_by", "lead_number")
+        sort_order = request.query_params.get("sort_order", "desc")
+        leads = apply_lead_sorting(leads, sort_by=sort_by, sort_order=sort_order)
 
         # Count summary on filtered leads
         summary = get_leads_count_summary(leads)
@@ -133,6 +133,7 @@ class AdminLeadsView(APIView):
                 obj_id=lead.id
             )
             if lead.salesperson_id:
+                record_salesperson_history(lead, lead.salesperson, assigned_by=request.user)
                 create_lead_assigned_notification(lead, assigned_by=request.user)
             return Response({
                 "status": "1",
@@ -150,7 +151,13 @@ class AdminLeadDetailView(APIView):
 
     def get_object(self, pk):
         try:
-            return Lead.objects.get(pk=pk)
+            return Lead.objects.select_related(
+                "salesperson", "location", "lead_source", "course"
+            ).prefetch_related(
+                "salesperson_history__salesperson",
+                "salesperson_history__previous_salesperson",
+                "salesperson_history__assigned_by",
+            ).get(pk=pk)
         except Lead.DoesNotExist:
             return None
 
@@ -167,6 +174,7 @@ class AdminLeadDetailView(APIView):
             return Response({"status": "0", "message": "Lead not found"}, status=404)
         old_status = lead.lead_status
         old_label = lead.get_lead_status_display()
+        old_salesperson = lead.salesperson
         old_salesperson_id = lead.salesperson_id
         serializer = LeadSerializer(lead, data=request.data, partial=True)
         if serializer.is_valid():
@@ -182,8 +190,15 @@ class AdminLeadDetailView(APIView):
                     obj_id=lead.id
                 )
             # if admin assigned or reassigned salesperson
-            if lead.salesperson_id and lead.salesperson_id != old_salesperson_id:
-                create_lead_assigned_notification(lead, assigned_by=request.user)
+            if lead.salesperson_id != old_salesperson_id:
+                record_salesperson_history(
+                    lead,
+                    lead.salesperson,
+                    previous_salesperson=old_salesperson,
+                    assigned_by=request.user,
+                )
+                if lead.salesperson_id:
+                    create_lead_assigned_notification(lead, assigned_by=request.user)
 
             return Response({"status": "1", "message": "Lead updated successfully"})
         return Response({"status": "0", "message": "Update failed", "errors": serializer.errors}, status=400)
@@ -221,12 +236,18 @@ class AssignLeadsToSalespersonView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
         leads = Lead.objects.filter(id__in=lead_ids, lead_type="assigned_lead")
-        newly_assigned_ids = list(
-            leads.exclude(salesperson=salesperson).values_list("id", flat=True)
+        changing_leads = list(
+            leads.exclude(salesperson=salesperson).select_related("salesperson")
         )
+        newly_assigned_ids = [item.id for item in changing_leads]
         updated_count = leads.update(salesperson=salesperson)
 
         if newly_assigned_ids:
+            record_bulk_salesperson_history(
+                [(item, item.salesperson) for item in changing_leads],
+                salesperson,
+                assigned_by=request.user,
+            )
             assigned_leads = Lead.objects.filter(id__in=newly_assigned_ids).select_related(
                 "salesperson", "salesperson__assigned_staff__user", "course", "location", "lead_source"
             )
@@ -334,6 +355,7 @@ class LeadActivityLogView(APIView):
                 obj_id=lead.id
             )
             if lead.salesperson_id:
+                record_salesperson_history(lead, lead.salesperson, assigned_by=request.user)
                 create_lead_assigned_notification(lead, assigned_by=request.user)
             return Response({
                 "status": "1",
@@ -350,7 +372,13 @@ class AdminLeadDetailView(APIView):
 
     def get_object(self, pk):
         try:
-            return Lead.objects.get(pk=pk)
+            return Lead.objects.select_related(
+                "salesperson", "location", "lead_source", "course"
+            ).prefetch_related(
+                "salesperson_history__salesperson",
+                "salesperson_history__previous_salesperson",
+                "salesperson_history__assigned_by",
+            ).get(pk=pk)
         except Lead.DoesNotExist:
             return None
 
@@ -367,6 +395,7 @@ class AdminLeadDetailView(APIView):
             return Response({"status": "0", "message": "Lead not found"}, status=404)
         old_status = lead.lead_status
         old_label = lead.get_lead_status_display()
+        old_salesperson = lead.salesperson
         old_salesperson_id = lead.salesperson_id
         serializer = LeadSerializer(lead, data=request.data, partial=True)
         if serializer.is_valid():
@@ -382,8 +411,15 @@ class AdminLeadDetailView(APIView):
                     obj_id=lead.id
                 )
             # if admin assigned or reassigned salesperson
-            if lead.salesperson_id and lead.salesperson_id != old_salesperson_id:
-                create_lead_assigned_notification(lead, assigned_by=request.user)
+            if lead.salesperson_id != old_salesperson_id:
+                record_salesperson_history(
+                    lead,
+                    lead.salesperson,
+                    previous_salesperson=old_salesperson,
+                    assigned_by=request.user,
+                )
+                if lead.salesperson_id:
+                    create_lead_assigned_notification(lead, assigned_by=request.user)
 
             return Response({"status": "1", "message": "Lead updated successfully"})
         return Response({"status": "0", "message": "Update failed", "errors": serializer.errors}, status=400)
@@ -420,12 +456,18 @@ class AssignLeadsToSalespersonView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
         leads = Lead.objects.filter(id__in=lead_ids, lead_type="assigned_lead")
-        newly_assigned_ids = list(
-            leads.exclude(salesperson=salesperson).values_list("id", flat=True)
+        changing_leads = list(
+            leads.exclude(salesperson=salesperson).select_related("salesperson")
         )
+        newly_assigned_ids = [item.id for item in changing_leads]
         updated_count = leads.update(salesperson=salesperson)
 
         if newly_assigned_ids:
+            record_bulk_salesperson_history(
+                [(item, item.salesperson) for item in changing_leads],
+                salesperson,
+                assigned_by=request.user,
+            )
             assigned_leads = Lead.objects.filter(id__in=newly_assigned_ids).select_related(
                 "salesperson", "salesperson__assigned_staff__user", "course", "location", "lead_source"
             )

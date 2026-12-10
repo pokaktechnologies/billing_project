@@ -913,11 +913,6 @@ class StudentSerializer(serializers.ModelSerializer):
 
                 enrollment_changes = {
                     "enrollment_course": existing_enrollment.course_id,
-                    "enrollment_batch": (
-                        existing_enrollment.batch_id
-                        if existing_enrollment.batch_id
-                        else None
-                    ),
                     "enrollment_payment_plan_type": (
                         existing_enrollment.payment_plan_type
                     ),
@@ -984,10 +979,9 @@ class StudentSerializer(serializers.ModelSerializer):
                         old_value = old_value or ""
                         new_value = new_value or ""
 
-                    # Foreign keys are returned as model objects
+                    # Foreign keys are returned as model objects (enrollment_batch remains editable)
                     elif field_name in [
                         "enrollment_course",
-                        "enrollment_batch",
                         "enrollment_installment_plan",
                     ]:
                         old_id = old_value

@@ -159,10 +159,37 @@ class StaffUserSerializer(serializers.ModelSerializer):
     staff_profile_id = serializers.IntegerField(source='staff_profile.id', read_only=True)
     modules = serializers.SerializerMethodField()
     country = serializers.CharField(source='country.name', read_only=True)
+    is_salesperson = serializers.SerializerMethodField()
+    salesperson_id = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
-        fields = ['id', 'staff_profile_id', 'email', 'first_name', 'last_name', 'gender', 'emergency_contact', 'country', 'modules', 'profile']
+        fields = [
+            'id',
+            'staff_profile_id',
+            'email',
+            'first_name',
+            'last_name',
+            'gender',
+            'emergency_contact',
+            'country',
+            'state',
+            'state_province',
+            'is_salesperson',
+            'salesperson_id',
+            'modules',
+            'profile',
+        ]
+
+    def get_salesperson_id(self, obj):
+        staff_profile = getattr(obj, 'staff_profile', None)
+        if not staff_profile:
+            return None
+        sp = getattr(staff_profile, 'salespersons', None)
+        return sp.id if sp else None
+
+    def get_is_salesperson(self, obj):
+        return self.get_salesperson_id(obj) is not None
 
     def get_modules(self, obj):
 

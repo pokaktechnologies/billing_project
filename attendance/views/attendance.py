@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 from django.db.models import Sum
 from rest_framework.response import Response
 from django.db.models import Count, Q, Sum
+from django.core.paginator import Paginator
 from rest_framework.views import APIView
 from rest_framework import status
 
@@ -90,10 +91,25 @@ class DailyAttendanceSessionView(generics.ListAPIView):
         )['total_hours'] or 0
 
         queryset = queryset.order_by('-date')
-        serializer = DailyAttendanceSessionDetailSerializer(queryset, many=True)
+        page_number = request.query_params.get('page', 1)
+        page_size = request.query_params.get('page_size', 10)
+        try:
+            page_size = max(1, min(int(page_size), 100))
+        except (TypeError, ValueError):
+            page_size = 10
+
+        paginator = Paginator(queryset, page_size)
+        page = paginator.get_page(page_number)
+        serializer = DailyAttendanceSessionDetailSerializer(page.object_list, many=True)
 
         return Response({
             "total_working_hours": hurs,
+            "count": paginator.count,
+            "page": page.number,
+            "page_size": page_size,
+            "total_pages": paginator.num_pages,
+            "next": page.has_next(),
+            "previous": page.has_previous(),
             "data": serializer.data
         }, status=200)
 

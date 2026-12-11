@@ -14,6 +14,7 @@ from ..utils import (
     apply_lead_sorting,
     record_salesperson_history,
     record_bulk_salesperson_history,
+    record_status_history,
 )
 from ..notifications import create_lead_assigned_notification
 
@@ -110,6 +111,21 @@ class AdminLeadsView(APIView):
         # Count summary on filtered leads
         summary = get_leads_count_summary(leads)
 
+        leads = leads.select_related(
+            "salesperson",
+            "course",
+            "lead_source",
+            "campaign_reference",
+            "quotation",
+        ).prefetch_related(
+            "salesperson_history__salesperson",
+            "salesperson_history__previous_salesperson",
+            "salesperson_history__assigned_by",
+            "status_history__salesperson",
+            "status_history__changed_by",
+            "follow_ups",
+        )
+
         # Serialize
         serializer = LeadSerializerListDisplay(leads, many=True)
 
@@ -125,6 +141,7 @@ class AdminLeadsView(APIView):
         serializer = LeadSerializer(data=request.data)
         if serializer.is_valid():
             lead = serializer.save(CustomUser=request.user,lead_type="assigned_lead" )
+            record_status_history(lead, lead.lead_status, changed_by=request.user)
             log_activity(
                 lead,
                 "created",
@@ -157,6 +174,8 @@ class AdminLeadDetailView(APIView):
                 "salesperson_history__salesperson",
                 "salesperson_history__previous_salesperson",
                 "salesperson_history__assigned_by",
+                "status_history__salesperson",
+                "status_history__changed_by",
             ).get(pk=pk)
         except Lead.DoesNotExist:
             return None
@@ -180,8 +199,14 @@ class AdminLeadDetailView(APIView):
         if serializer.is_valid():
             serializer.save()
             # if admin changed status
-            if "lead_status" in request.data and old_status != lead.lead_status:
+            if old_status != lead.lead_status:
                 new_label = lead.get_lead_status_display()
+                record_status_history(
+                    lead,
+                    lead.lead_status,
+                    previous_status=old_status,
+                    changed_by=request.user,
+                )
                 log_activity(
                     lead,
                     "status_change",
@@ -347,6 +372,7 @@ class LeadActivityLogView(APIView):
         serializer = LeadSerializer(data=request.data)
         if serializer.is_valid():
             lead = serializer.save(CustomUser=request.user,lead_type="assigned_lead" )
+            record_status_history(lead, lead.lead_status, changed_by=request.user)
             log_activity(
                 lead,
                 "created",
@@ -378,6 +404,8 @@ class AdminLeadDetailView(APIView):
                 "salesperson_history__salesperson",
                 "salesperson_history__previous_salesperson",
                 "salesperson_history__assigned_by",
+                "status_history__salesperson",
+                "status_history__changed_by",
             ).get(pk=pk)
         except Lead.DoesNotExist:
             return None
@@ -401,8 +429,14 @@ class AdminLeadDetailView(APIView):
         if serializer.is_valid():
             serializer.save()
             # if admin changed status
-            if "lead_status" in request.data and old_status != lead.lead_status:
+            if old_status != lead.lead_status:
                 new_label = lead.get_lead_status_display()
+                record_status_history(
+                    lead,
+                    lead.lead_status,
+                    previous_status=old_status,
+                    changed_by=request.user,
+                )
                 log_activity(
                     lead,
                     "status_change",

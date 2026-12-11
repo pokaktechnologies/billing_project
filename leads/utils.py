@@ -1,6 +1,6 @@
 from django.db.models import Count, DateField, F, Q
 from django.db.models.functions import Cast, Coalesce
-from .models import ActivityLog, Lead, LeadSalespersonHistory
+from .models import ActivityLog, Lead, LeadSalespersonHistory, LeadStatusHistory
 
 
 def log_activity(lead, activity_type, action, model=None, obj_id=None):
@@ -211,3 +211,32 @@ def record_bulk_salesperson_history(lead_prev_pairs, salesperson, assigned_by=No
     if entries:
         LeadSalespersonHistory.objects.bulk_create(entries)
     return entries
+
+
+def record_status_history(
+    lead,
+    new_status,
+    previous_status=None,
+    changed_by=None,
+    note=None,
+):
+    """Create a LeadStatusHistory entry when a lead is created or its lead_status changes."""
+    if not new_status or new_status == previous_status:
+        return None
+
+    salesperson = getattr(lead, "salesperson", None)
+    if note is None:
+        if new_status == "lost":
+            note = lead.reason_note
+        elif new_status == "other":
+            note = lead.other_note
+
+    return LeadStatusHistory.objects.create(
+        lead=lead,
+        previous_status=previous_status,
+        new_status=new_status,
+        salesperson=salesperson,
+        salesperson_name=format_salesperson_name(salesperson),
+        changed_by=changed_by,
+        note=note,
+    )

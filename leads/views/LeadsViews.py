@@ -23,6 +23,7 @@ from ..utils import (
     apply_lead_priority_and_category_filters,
     apply_lead_sorting,
     record_salesperson_history,
+    record_status_history,
 )
 from ..notifications import schedule_followup_websocket_notifications, cancel_followup_timer
 
@@ -148,6 +149,20 @@ class StaffLeadView(APIView):
         sort_by = request.query_params.get('sort_by', 'lead_number')
         sort_order = request.query_params.get('sort_order', 'desc')
         leads = apply_lead_sorting(leads, sort_by=sort_by, sort_order=sort_order)
+        leads = leads.select_related(
+            'salesperson',
+            'course',
+            'lead_source',
+            'campaign_reference',
+            'quotation',
+        ).prefetch_related(
+            'salesperson_history__salesperson',
+            'salesperson_history__previous_salesperson',
+            'salesperson_history__assigned_by',
+            'status_history__salesperson',
+            'status_history__changed_by',
+            'follow_ups',
+        )
 
         # Pagination 
         paginator = Pagination()
@@ -191,6 +206,7 @@ class StaffLeadView(APIView):
         if serializer.is_valid():
             lead = serializer.save(CustomUser=user, salesperson=salesperson , lead_type="my_lead")
             record_salesperson_history(lead, salesperson, assigned_by=user)
+            record_status_history(lead, lead.lead_status, changed_by=user)
             log_activity(
                 lead,
                 "created",
@@ -221,6 +237,8 @@ class StaffLeadDetailView(SalesPersonBaseView, APIView):
                 'salesperson_history__salesperson',
                 'salesperson_history__previous_salesperson',
                 'salesperson_history__assigned_by',
+                'status_history__salesperson',
+                'status_history__changed_by',
             ).annotate(
                 this_month_followup_count=Count(
                     'follow_ups',
@@ -278,9 +296,15 @@ class StaffLeadDetailView(SalesPersonBaseView, APIView):
                     previous_salesperson=old_salesperson,
                     assigned_by=request.user,
                 )
-            # Optional logging
-            if 'lead_status' in request.data and old_status != lead.lead_status:
+            # Status change logging & history
+            if old_status != lead.lead_status:
                 lead_status_display = lead.get_lead_status_display()
+                record_status_history(
+                    lead,
+                    lead.lead_status,
+                    previous_status=old_status,
+                    changed_by=request.user,
+                )
                 log_activity(
                     lead,
                     "status_change",

@@ -246,6 +246,93 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
         return data
 
 
+def format_salesperson_history_name(salesperson, fallback_name=None):
+    if salesperson:
+        return f"{salesperson.first_name or ''} {salesperson.last_name or ''}".strip() or fallback_name
+    return fallback_name
+
+
+class LeadSalespersonHistorySerializer(serializers.ModelSerializer):
+    salesperson_name = serializers.SerializerMethodField()
+    previous_salesperson_name = serializers.SerializerMethodField()
+    assigned_by_name = serializers.SerializerMethodField()
+    assigned_date = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadSalespersonHistory
+        fields = [
+            'id',
+            'salesperson',
+            'salesperson_name',
+            'previous_salesperson',
+            'previous_salesperson_name',
+            'assigned_by',
+            'assigned_by_name',
+            'assigned_at',
+            'assigned_date',
+        ]
+
+    def get_salesperson_name(self, obj):
+        return format_salesperson_history_name(obj.salesperson, obj.salesperson_name)
+
+    def get_previous_salesperson_name(self, obj):
+        return format_salesperson_history_name(obj.previous_salesperson, obj.previous_salesperson_name)
+
+    def get_assigned_by_name(self, obj):
+        if obj.assigned_by:
+            return obj.assigned_by.get_full_name() or obj.assigned_by.email
+        return None
+
+    def get_assigned_date(self, obj):
+        if not obj.assigned_at:
+            return None
+        return timezone.localtime(obj.assigned_at).strftime('%Y-%m-%d')
+
+
+class LeadStatusHistorySerializer(serializers.ModelSerializer):
+    previous_status_display = serializers.SerializerMethodField()
+    new_status_display = serializers.SerializerMethodField()
+    salesperson_name = serializers.SerializerMethodField()
+    changed_by_name = serializers.SerializerMethodField()
+    changed_date = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadStatusHistory
+        fields = [
+            'id',
+            'previous_status',
+            'previous_status_display',
+            'new_status',
+            'new_status_display',
+            'salesperson',
+            'salesperson_name',
+            'changed_by',
+            'changed_by_name',
+            'note',
+            'changed_at',
+            'changed_date',
+        ]
+
+    def get_previous_status_display(self, obj):
+        return obj.get_previous_status_display() if obj.previous_status else None
+
+    def get_new_status_display(self, obj):
+        return obj.get_new_status_display()
+
+    def get_salesperson_name(self, obj):
+        return format_salesperson_history_name(obj.salesperson, obj.salesperson_name)
+
+    def get_changed_by_name(self, obj):
+        if obj.changed_by:
+            return obj.changed_by.get_full_name() or obj.changed_by.email
+        return None
+
+    def get_changed_date(self, obj):
+        if not obj.changed_at:
+            return None
+        return timezone.localtime(obj.changed_at).strftime('%Y-%m-%d')
+
+
 class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     salesperson_first_name = serializers.CharField(source='salesperson.first_name', read_only=True, default=None)
     salesperson_last_name = serializers.CharField(source='salesperson.last_name', read_only=True, default=None)
@@ -254,6 +341,8 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
     course_name = serializers.CharField(source='course.title', read_only=True, default=None)
     lead_source_name = serializers.CharField(source='lead_source.name', read_only=True, default=None)
     campaign_reference_name = serializers.CharField(source='campaign_reference.campaign_reference', read_only=True, default=None)
+    salesperson_history = LeadSalespersonHistorySerializer(many=True, read_only=True)
+    status_history = LeadStatusHistorySerializer(many=True, read_only=True)
     this_month_followup_count = serializers.SerializerMethodField()
     this_month_followup_date = serializers.SerializerMethodField()
     followup_date = serializers.SerializerMethodField()
@@ -268,6 +357,8 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
         for custom_field in [
             "course_name",
             "campaign_reference_name",
+            "salesperson_history",
+            "status_history",
             "this_month_followup_count",
             "this_month_followup_date",
             "followup_date",
@@ -301,50 +392,11 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
     def get_followup_date(self, obj):
         return self.get_this_month_followup_date(obj) or self.get_latest_followup_date(obj)
 
-class LeadSalespersonHistorySerializer(serializers.ModelSerializer):
-    salesperson_name = serializers.SerializerMethodField()
-    previous_salesperson_name = serializers.SerializerMethodField()
-    assigned_by_name = serializers.SerializerMethodField()
-    assigned_date = serializers.SerializerMethodField()
-
-    class Meta:
-        model = LeadSalespersonHistory
-        fields = [
-            'id',
-            'salesperson',
-            'salesperson_name',
-            'previous_salesperson',
-            'previous_salesperson_name',
-            'assigned_by',
-            'assigned_by_name',
-            'assigned_at',
-            'assigned_date',
-        ]
-
-    def get_salesperson_name(self, obj):
-        if obj.salesperson:
-            return f"{obj.salesperson.first_name or ''} {obj.salesperson.last_name or ''}".strip() or obj.salesperson_name
-        return obj.salesperson_name
-
-    def get_previous_salesperson_name(self, obj):
-        if obj.previous_salesperson:
-            return f"{obj.previous_salesperson.first_name or ''} {obj.previous_salesperson.last_name or ''}".strip() or obj.previous_salesperson_name
-        return obj.previous_salesperson_name
-
-    def get_assigned_by_name(self, obj):
-        if obj.assigned_by:
-            return obj.assigned_by.get_full_name() or obj.assigned_by.email
-        return None
-
-    def get_assigned_date(self, obj):
-        if not obj.assigned_at:
-            return None
-        return timezone.localtime(obj.assigned_at).strftime('%Y-%m-%d')
-
 
 class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     salesperson_detail = SalesPersonSerializer(source='salesperson', read_only=True, default=None)
     salesperson_history = LeadSalespersonHistorySerializer(many=True, read_only=True)
+    status_history = LeadStatusHistorySerializer(many=True, read_only=True)
     location_name = serializers.CharField(source='location.name', read_only=True, default=None)
     quotation = serializers.CharField(source='quotation.quotation_number', read_only=True, default=None)
     lead_source_name = serializers.CharField(source='lead_source.name', read_only=True, default=None)
@@ -369,6 +421,7 @@ class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSeria
             "followup_date",
             "latest_followup_date",
             "salesperson_history",
+            "status_history",
         ]:
             if custom_field not in fields:
                 fields.append(custom_field)

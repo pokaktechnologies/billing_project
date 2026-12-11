@@ -1445,6 +1445,12 @@ class LeadReportAPIView(APIView):
             "lead_source",
             "salesperson",
             "location"
+        ).prefetch_related(
+            "status_history__salesperson",
+            "status_history__changed_by",
+            "salesperson_history__salesperson",
+            "salesperson_history__previous_salesperson",
+            "salesperson_history__assigned_by",
         ).all()
 
         # -----------------------------

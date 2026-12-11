@@ -592,6 +592,9 @@ class LeadReportSerializer(serializers.ModelSerializer):
     source = serializers.CharField(source="lead_source.name", default=None)
     salesperson_name = serializers.SerializerMethodField()
     location_name = serializers.CharField(source="location.name", default=None)
+    lead_status_display = serializers.CharField(source="get_lead_status_display", read_only=True)
+    status_history = LeadStatusHistorySerializer(many=True, read_only=True)
+    salesperson_history = LeadSalespersonHistorySerializer(many=True, read_only=True)
 
     class Meta:
         model = Lead
@@ -608,8 +611,11 @@ class LeadReportSerializer(serializers.ModelSerializer):
             "email",
             "location_name",
             "lead_status",
+            "lead_status_display",
             "lead_type",
             "created_at",
+            "status_history",
+            "salesperson_history",
         ]
 
     def get_salesperson_name(self, obj):

@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from accounts.permissions import HasModulePermission
-from ..views.LeadsViews import SalesPersonBaseView
+from ..views.LeadsViews import SalesPersonBaseView, Pagination
 from ..serializers.LeadsSerializers import *
 from accounts.models import SalesPerson, StaffProfile
 from datetime import datetime, time
@@ -125,6 +125,18 @@ class AdminLeadsView(APIView):
             "status_history__changed_by",
             "follow_ups",
         )
+
+        # Optional pagination (matches /leads/staff/)
+        paginator = Pagination()
+        paginated_leads = paginator.paginate_queryset(leads, request)
+        if paginated_leads is not None:
+            serializer = LeadSerializerListDisplay(paginated_leads, many=True)
+            return paginator.get_paginated_response({
+                "status": "1",
+                "message": "success",
+                "summary": summary,
+                "data": serializer.data,
+            })
 
         # Serialize
         serializer = LeadSerializerListDisplay(leads, many=True)

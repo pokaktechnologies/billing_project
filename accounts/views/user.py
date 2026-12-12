@@ -37,6 +37,7 @@ from datetime import datetime,date
 from project_management.models import ProjectManagement, Task
 from project_management.serializers import ProjectManagerSerializer, AssignedTaskListSerializer
 from finance.services.admin_finance_dashboard import build_admin_finance_dashboard
+from payroll.models import PayrollPeriod
 
 class DepartmentView(BaseAPIView):
     permission_classes = [IsAuthenticated]
@@ -118,11 +119,11 @@ def _parse_date(date_str):
     return timezone.make_aware(datetime.strptime(date_str, "%Y-%m-%d"))
 
 
-def _apply_date_filters(queryset, query_params, field_name='date_joined'):
+def _apply_date_filters(queryset, query_params, field_name='date_joined', param_prefix=''):
     """Filter a queryset's date/datetime field by exact date, start_date, and/or end_date (YYYY-MM-DD)."""
-    exact_date = query_params.get('date')
-    start_date = query_params.get('start_date')
-    end_date = query_params.get('end_date')
+    exact_date = query_params.get(f'{param_prefix}date')
+    start_date = query_params.get(f'{param_prefix}start_date')
+    end_date = query_params.get(f'{param_prefix}end_date')
 
     try:
         if exact_date:
@@ -372,6 +373,20 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             staff_users = staff_users.exclude(
                 staff_profile__payrolls__period_id=period_id
             )
+            try:
+                payroll_period = PayrollPeriod.objects.only('month').get(id=period_id)
+                period_year, period_month = map(int, payroll_period.month.split('-'))
+                payroll_month_start = date(period_year, period_month, 1)
+                # A staff member created during the payroll month becomes
+                # eligible from the following month's payroll.
+                staff_users = staff_users.filter(
+                    staff_profile__created_at__lt=payroll_month_start
+                )
+            except (PayrollPeriod.DoesNotExist, ValueError, TypeError):
+                return Response(
+                    {'status': '0', 'message': 'Invalid payroll period.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             
         # Filter: department
         if department:
@@ -406,6 +421,17 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             staff_users,
             request.query_params,
             field_name='staff_profile__job_detail__start_date',
+        )
+        if error_response is not None:
+            return error_response
+
+        # Filter by the StaffProfile record creation date. This is separate
+        # from start_date/end_date, which remain the employee joining-date filter.
+        staff_users, error_response = _apply_date_filters(
+            staff_users,
+            request.query_params,
+            field_name='staff_profile__created_at',
+            param_prefix='created_',
         )
         if error_response is not None:
             return error_response

@@ -500,6 +500,27 @@ class InternshipApplicationReportView(generics.ListAPIView):
         )
 
 
+class InternshipApplicationSummaryView(InternshipApplicationReportView):
+    def get(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        today = timezone.localdate()
+        month_start = today.replace(day=1)
+
+        summary = queryset.aggregate(
+            total_applications=Count("id"),
+            converted=Count("id", filter=Q(is_converted=True)),
+            not_converted=Count("id", filter=Q(is_converted=False)),
+            this_month=Count(
+                "id",
+                filter=Q(
+                    created_at__date__gte=month_start,
+                    created_at__date__lte=today,
+                ),
+            ),
+        )
+        return Response(summary)
+
+
 class PublicCourseListAPIView(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = CourseSerializer

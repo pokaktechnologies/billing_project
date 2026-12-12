@@ -240,6 +240,7 @@ report_patterns = [
 
     path("student-registration/", StudentRegistrationReportView.as_view(), name="student-registration-report"),
     path("application-report/", application.InternshipApplicationReportView.as_view(), name="internship-application-report"),
+    path("application-report/summary/",application.InternshipApplicationSummaryView.as_view(),name="internship-application-report-summary",),
 
     # Breakdown Standalone Reports (Pure Lists)
     path("admissions/", report_view.AdmissionsReportListAPIView.as_view(), name="report-admissions"),

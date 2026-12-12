@@ -100,6 +100,12 @@ class SalaryStatementFilter(PayrollFilter):
     end_month = django_filters.CharFilter(method='filter_end_month')
     start_date = django_filters.DateFilter(method='filter_start_date')
     end_date = django_filters.DateFilter(method='filter_end_date')
+    staff_created_start_date = django_filters.DateFilter(
+        field_name='staff__created_at__date', lookup_expr='gte'
+    )
+    staff_created_end_date = django_filters.DateFilter(
+        field_name='staff__created_at__date', lookup_expr='lte'
+    )
     duration = django_filters.CharFilter(method='filter_duration')
 
     class Meta(PayrollFilter.Meta):

@@ -82,6 +82,7 @@ class Department(models.Model):
 
 class StaffProfile(models.Model):
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, related_name="staff_profile")
+    created_at = models.DateTimeField(auto_now_add=True)
     phone_number = models.CharField(max_length=15, blank=True, null=True)
     qualification = models.CharField(max_length=255, blank=True, null=True)
     staff_email = models.EmailField(blank=True, null=True)

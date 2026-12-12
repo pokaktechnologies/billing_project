@@ -226,6 +226,8 @@ class AllSalaryStatementListView(generics.ListAPIView):
             'end_month': params.get('end_month'),
             'start_date': params.get('start_date'),
             'end_date': params.get('end_date'),
+            'staff_created_start_date': params.get('staff_created_start_date'),
+            'staff_created_end_date': params.get('staff_created_end_date'),
             'duration': params.get('duration'),
             'status': status_val,
             'sort_by': effective_sort,

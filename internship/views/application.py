@@ -21,6 +21,7 @@ from ..serializers.application import (
 from ..serializers.internship_admin import CourseSerializer
 from ..serializers.report_serializers import SalesPersonSerializer
 from ..utils import StudentConversionService
+from datetime import datetime, timedelta
 
 class InternshipApplicationPagination(PageNumberPagination):
     page_size = 10
@@ -502,22 +503,29 @@ class InternshipApplicationReportView(generics.ListAPIView):
 
 class InternshipApplicationSummaryView(InternshipApplicationReportView):
     def get(self, request, *args, **kwargs):
-        queryset = self.filter_queryset(self.get_queryset())
         today = timezone.localdate()
         month_start = today.replace(day=1)
+
+        start = timezone.make_aware(
+            datetime.combine(month_start, datetime.min.time())
+        )
+        end = timezone.make_aware(
+            datetime.combine(today + timedelta(days=1), datetime.min.time())
+        )
+
+        queryset = self.filter_queryset(self.get_queryset())
+        month_queryset = queryset.filter(
+            created_at__gte=start,
+            created_at__lt=end,
+        )
 
         summary = queryset.aggregate(
             total_applications=Count("id"),
             converted=Count("id", filter=Q(is_converted=True)),
             not_converted=Count("id", filter=Q(is_converted=False)),
-            this_month=Count(
-                "id",
-                filter=Q(
-                    created_at__date__gte=month_start,
-                    created_at__date__lte=today,
-                ),
-            ),
         )
+        summary["this_month"] = month_queryset.count()
+
         return Response(summary)
 
 

@@ -31,6 +31,12 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
         read_only=True,
         default=None
     )
+
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
+        read_only=True,
+        default=None
+    )
     campaign_reference_name = serializers.CharField(
         source='campaign_reference.campaign_reference',
         read_only=True,
@@ -631,6 +637,12 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
         default=None
     )
 
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
+        read_only=True,
+        default=None
+    )
+
     course_enquiry = serializers.CharField(
         source='enquiry',
         read_only=True
@@ -789,6 +801,12 @@ class LeadSourceReportSerializer(serializers.ModelSerializer):
 
     course_name = serializers.CharField(
         source='course.title',
+        read_only=True,
+        default=None
+    )
+
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
         read_only=True,
         default=None
     )

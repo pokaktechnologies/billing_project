@@ -2555,3 +2555,162 @@ class MarkAllNotificationsReadAPIView(APIView):
             "message": "All notifications marked as read",
             "updated_count": updated_count
         })
+
+
+def build_grouped_lead_report(
+    request,
+    *,
+    group_filter,
+    group_fields,
+    summary_key,
+    row_mapper,
+):
+    """
+    Shared report builder for grouped lead reports (by Location, CampaignReference, etc.)
+    following the same overall + breakdown + leads contract as LeadSourceReportAPIView.
+    """
+    leads = Lead.objects.all()
+    if not (request.user.is_superuser or request.user.is_staff):
+        leads = leads.filter(CustomUser=request.user)
+
+    from_date = request.GET.get("from_date")
+    to_date = request.GET.get("to_date")
+    location = request.GET.get("location") or request.GET.get("location_id")
+    salesperson = request.GET.get("salesperson") or request.GET.get("salesperson_id")
+    lead_status = request.GET.get("lead_status")
+    lead_source = request.GET.get("lead_source") or request.GET.get("source")
+    campaign_reference = request.GET.get("campaign_reference") or request.GET.get("campaign_reference_id")
+    lead_category = request.GET.get("lead_category")
+    priority_status = request.GET.get("priority_status") or request.GET.get("priority")
+    lead_type = request.GET.get("lead_type")
+
+    if from_date:
+        parsed_from = parse_date(from_date)
+        if parsed_from:
+            start_datetime = make_aware(datetime.combine(parsed_from, time.min))
+            leads = leads.filter(created_at__gte=start_datetime)
+
+    if to_date:
+        parsed_to = parse_date(to_date)
+        if parsed_to:
+            end_datetime = make_aware(datetime.combine(parsed_to, time.max))
+            leads = leads.filter(created_at__lte=end_datetime)
+
+    leads = apply_lead_priority_and_category_filters(
+        leads,
+        priority_status=priority_status,
+        lead_category=lead_category,
+    )
+
+    if location:
+        leads = leads.filter(location_id=location)
+    if salesperson:
+        leads = leads.filter(salesperson_id=salesperson)
+    if lead_status:
+        leads = leads.filter(lead_status=lead_status)
+    if lead_source:
+        leads = leads.filter(lead_source_id=lead_source)
+    if campaign_reference:
+        leads = leads.filter(campaign_reference_id=campaign_reference)
+    if lead_type:
+        leads = leads.filter(lead_type=lead_type)
+
+    leads = leads.select_related(
+        "lead_source",
+        "campaign_reference",
+        "salesperson",
+        "location",
+        "course",
+    ).order_by("-created_at", "-id")
+
+    overall_stats = leads.aggregate(
+        total_leads=Count("id"),
+        total_converted=Count("id", filter=Q(lead_status="converted")),
+    )
+    overall_total = overall_stats["total_leads"] or 0
+    overall_converted = overall_stats["total_converted"] or 0
+    overall_conversion_rate = (
+        round((overall_converted / overall_total) * 100, 2)
+        if overall_total
+        else 0
+    )
+
+    grouped_qs = (
+        leads.filter(**group_filter)
+        .values(*group_fields)
+        .annotate(
+            total_leads=Count("id"),
+            converted=Count("id", filter=Q(lead_status="converted")),
+            lost=Count("id", filter=Q(lead_status="lost")),
+            new=Count("id", filter=Q(lead_status="new")),
+            in_progress=Count("id", filter=Q(lead_status="in_progress")),
+        )
+        .order_by("-total_leads")
+    )
+
+    summary_rows = []
+    for item in grouped_qs:
+        total = item["total_leads"]
+        converted = item["converted"]
+        conversion_rate = round((converted / total) * 100, 2) if total else 0
+        summary_rows.append({
+            **row_mapper(item),
+            "total_leads": total,
+            "converted": converted,
+            "lost": item["lost"],
+            "new": item["new"],
+            "in_progress": item["in_progress"],
+            "conversion_rate": conversion_rate,
+        })
+
+    lead_serializer = LeadSourceReportSerializer(leads, many=True)
+
+    return Response({
+        "overall": {
+            "total_leads": overall_total,
+            "converted": overall_converted,
+            "conversion_rate": overall_conversion_rate,
+        },
+        summary_key: summary_rows,
+        "total_records": overall_total,
+        "leads": lead_serializer.data,
+    })
+
+
+class LocationLeadReportAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return build_grouped_lead_report(
+            request,
+            group_filter={"location__isnull": False},
+            group_fields=["location_id", "location__name"],
+            summary_key="location_performance",
+            row_mapper=lambda item: {
+                "location_id": item["location_id"],
+                "location_name": item["location__name"],
+            },
+        )
+
+
+class CampaignReferenceLeadReportAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return build_grouped_lead_report(
+            request,
+            group_filter={"campaign_reference__isnull": False},
+            group_fields=[
+                "campaign_reference_id",
+                "campaign_reference__campaign_reference",
+                "campaign_reference__source_id",
+                "campaign_reference__source__name",
+            ],
+            summary_key="campaign_performance",
+            row_mapper=lambda item: {
+                "campaign_reference_id": item["campaign_reference_id"],
+                "campaign_reference": item["campaign_reference__campaign_reference"],
+                "source_id": item["campaign_reference__source_id"],
+                "source_name": item["campaign_reference__source__name"],
+            },
+        )

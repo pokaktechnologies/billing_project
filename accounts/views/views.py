@@ -2498,8 +2498,8 @@ class SalesReturnAPI(BaseAPIView):
         }, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
-        """List all sales returns for the authenticated user"""
-        sales_returns = SalesReturnModel.objects.filter(user=request.user).order_by('-created_at')
+        """List all sales returns"""
+        sales_returns = SalesReturnModel.objects.all().order_by('-created_at')
         # optional pagination
         return paginate_response(sales_returns, request, SalesReturnListSerializer)
 
@@ -2515,8 +2515,7 @@ class SalesReturnDetailAPI(APIView):
     def get(self, request, return_id):
         sales_return = get_object_or_404(
             SalesReturnModel, 
-            id=return_id,
-            user=request.user
+            id=return_id
         )
         serializer = SalesReturnDetailDisplaySerializer(sales_return)
         return Response({
@@ -2527,8 +2526,7 @@ class SalesReturnDetailAPI(APIView):
     def patch(self, request, return_id):
         sales_return = get_object_or_404(
             SalesReturnModel,
-            id=return_id,
-            user=request.user
+            id=return_id
         )
 
         is_status_only = set(request.data.keys()) == {"status"}
@@ -2570,8 +2568,7 @@ class SalesReturnDetailAPI(APIView):
         """Delete sales return and revert changes"""
         sales_return = get_object_or_404(
             SalesReturnModel, 
-            id=return_id,
-            user=request.user
+            id=return_id
         )
         
         # Prevent deletion on returns older than 7 days
@@ -2654,8 +2651,7 @@ class SalesReturnPrint(APIView):
     def get(self, request, return_id):
         sales_return = get_object_or_404(
             SalesReturnModel, 
-            id=return_id,
-            user=request.user
+            id=return_id
         )
         serializer = SalesReturnPrintSerializer(sales_return)
         return Response({

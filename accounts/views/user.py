@@ -380,7 +380,8 @@ class CreateStaffWithPermissionsView(BaseAPIView):
                 # A staff member created during the payroll month becomes
                 # eligible from the following month's payroll.
                 staff_users = staff_users.filter(
-                    staff_profile__created_at__lt=payroll_month_start
+                    Q(staff_profile__created_at__isnull=True)
+                    | Q(staff_profile__created_at__lt=payroll_month_start)
                 )
             except (PayrollPeriod.DoesNotExist, ValueError, TypeError):
                 return Response(

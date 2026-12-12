@@ -60,6 +60,14 @@ class InternshipApplicationAPIView(APIView):
         if form_type:
             queryset = queryset.filter(form_type=form_type)
 
+        is_converted = params.get("is_converted")
+        if is_converted is not None:
+            value = is_converted.lower()
+            if value == "true":
+                queryset = queryset.filter(is_converted=True)
+            elif value == "false":
+                queryset = queryset.filter(is_converted=False)
+
         search = params.get("search")
         if search:
             queryset = queryset.filter(

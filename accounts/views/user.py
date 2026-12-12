@@ -370,9 +370,6 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             )
         ).order_by('-id')
         if period_id:
-            staff_users = staff_users.exclude(
-                staff_profile__payrolls__period_id=period_id
-            )
             try:
                 payroll_period = PayrollPeriod.objects.only('month').get(id=period_id)
                 period_year, period_month = map(int, payroll_period.month.split('-'))

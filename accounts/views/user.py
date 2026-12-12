@@ -22,7 +22,8 @@ from django.core.mail import send_mail
 from django.core.paginator import EmptyPage, Paginator
 import random
 from django.conf import settings
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Value
+from django.db.models.functions import Concat
 from hr_section.models import Enquiry
 from hr_section.serializers import EnquirySerializer
 from internship.models import Student
@@ -319,7 +320,13 @@ class CreateStaffWithPermissionsView(BaseAPIView):
         department = request.query_params.get('department')
         status_filter = request.query_params.get('status')
         search = request.query_params.get('search')  # name/email/employee_id
-        job_type = request.query_params.get('job_type')
+        job_types = request.query_params.getlist('job_type')
+        job_types = [
+            value.strip().lower()
+            for item in job_types
+            for value in item.split(',')
+            if value.strip()
+        ]
         period_id = request.query_params.get('period_id')
 
         # ===========================
@@ -329,7 +336,9 @@ class CreateStaffWithPermissionsView(BaseAPIView):
             try:
                 staff_user = CustomUser.objects.select_related(
                     'staff_profile',
-                    'staff_profile__job_detail'
+                    'staff_profile__job_detail',
+                    'staff_profile__job_detail__department',
+                    'staff_profile__salespersons',
                 ).get(
                     id=staff_id,
                     is_staff=True,
@@ -348,9 +357,16 @@ class CreateStaffWithPermissionsView(BaseAPIView):
         ).select_related(
             'staff_profile',
             'staff_profile__job_detail',
-            'staff_profile__job_detail__department'
+            'staff_profile__job_detail__department',
+            'staff_profile__salespersons',
         ).prefetch_related(
             'module_permissions'
+        ).annotate(
+            full_name=Concat(
+                'first_name',
+                Value(' '),
+                'last_name',
+            )
         ).order_by('-id')
         if period_id:
             staff_users = staff_users.exclude(
@@ -371,21 +387,25 @@ class CreateStaffWithPermissionsView(BaseAPIView):
 
         # Filter: name/email/employee_id
         if search:
+            search = " ".join(search.split())
             staff_users = staff_users.filter(
                 Q(first_name__icontains=search) |
                 Q(last_name__icontains=search) |
+                Q(full_name__icontains=search) |
                 Q(email__icontains=search) |
                 Q(staff_profile__job_detail__employee_id__icontains=search)
             )
 
         # Filter: job_type
-        if job_type:
+        if job_types:
             staff_users = staff_users.filter(
-                staff_profile__job_detail__job_type__iexact=job_type
+                staff_profile__job_detail__job_type__in=job_types
             )
 
         staff_users, error_response = _apply_date_filters(
-            staff_users, request.query_params
+            staff_users,
+            request.query_params,
+            field_name='staff_profile__job_detail__start_date',
         )
         if error_response is not None:
             return error_response
@@ -660,14 +680,17 @@ class StaffCountView(APIView):
 
     def get(self, request):
         staff = StaffProfile.objects.filter(job_detail__isnull=False)
+        employees = staff.exclude(job_detail__job_type="internship")
+        interns = staff.filter(job_detail__job_type="internship")
 
         return Response({
             "status": "1",
             "message": "Staff counts fetched successfully",
             "data": {
-                "total_staff": staff.count(),
-                "total_interns": staff.filter(job_detail__job_type="internship").count(),
-                "active_staff": staff.filter(job_detail__status="active").count(),
+                "total_staff": employees.count(),
+                "active_staff": employees.filter(job_detail__status="active").count(),
+                "total_interns": interns.count(),
+                "active_interns": interns.filter(job_detail__status="active").count(),
             }
         }, status=status.HTTP_200_OK)
 
@@ -815,7 +838,12 @@ class UnassignedStaffListView(APIView):
         # 3️⃣ Convert staff → CustomUser for serializer (your serializer expects user)
         users = CustomUser.objects.filter(
             staff_profile__in=unassigned_staff
-        )
+        ).select_related(
+            'staff_profile',
+            'staff_profile__job_detail',
+            'staff_profile__job_detail__department',
+            'staff_profile__salespersons',
+        ).prefetch_related('module_permissions')
 
         serializer = StaffUserSerializer(users, many=True)
         return Response({
@@ -1259,7 +1287,13 @@ class EmployeeRegistrationCreateView(APIView):
         search = (request.query_params.get('search') or '').strip()
         gender = (request.query_params.get('gender') or '').strip()
 
-        registrations_queryset = EmployeeRegistration.objects.all()
+        registrations_queryset = EmployeeRegistration.objects.annotate(
+            full_name=Concat(
+                'first_name',
+                Value(' '),
+                'last_name',
+            )
+        )
 
         # Summary counts for the Staff Registration page. These counts are
         # intentionally global so the cards show the overall registration
@@ -1271,17 +1305,19 @@ class EmployeeRegistrationCreateView(APIView):
         )
 
         if search:
+            normalized_search = " ".join(search.split())
             # Support pasted full names and repeated spaces, e.g. 
             # "Salwin sibi K". Each term may match any searchable field.
-            search_query = Q()
-            for term in search.split():
-                search_query &= (
+            search_query = Q(full_name__icontains=normalized_search)
+            term_query = Q()
+            for term in normalized_search.split():
+                term_query &= (
                     Q(first_name__icontains=term) |
                     Q(last_name__icontains=term) |
                     Q(email__icontains=term) |
                     Q(phone_number__icontains=term)
                 )
-            registrations_queryset = registrations_queryset.filter(search_query)
+            registrations_queryset = registrations_queryset.filter(search_query | term_query)
 
         if gender and gender.lower() not in {'all', 'all genders'}:
             registrations_queryset = registrations_queryset.filter(gender__iexact=gender)

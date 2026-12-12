@@ -27,6 +27,7 @@ from .views import (
     OfferLetterListCreateAPIView,
     OfferLetterDetailAPIView,
     OfferLetterShareAPIView,
+    OfferLetterAnnexureShareAPIView,
     OfferLetterAnnexureAPIView,
     HrDashaboardView,
     HrDashboardMetricsAPIView,
@@ -44,6 +45,7 @@ from .views import (
     HrDashboardStaffBirthdaysAPIView,
     HRPolicyViewSet,
     HRPolicyCodeGeneratorView,
+    HRPolicyShareAPIView,
     HRPolicySectionCreateView,
     HRPolicySectionDetailView,
     HRPolicySubtitleCreateView,
@@ -86,6 +88,7 @@ urlpatterns = [
 
     # HR Policies (CRUD)
     path('policies/generate-code/', HRPolicyCodeGeneratorView.as_view(), name='hr-policy-generate-code'),
+    path('policies/<int:policy_id>/share/', HRPolicyShareAPIView.as_view(), name='hr-policy-share'),
     path('', include(router.urls)),
 
     # Enquiry
@@ -124,6 +127,7 @@ urlpatterns = [
     path("offer-letters/<int:pk>/", OfferLetterDetailAPIView.as_view(), name="offer-letter-detail"),
     path("offer-letters/<int:pk>/share/", OfferLetterShareAPIView.as_view(), name="offer-letter-share"),
     path("offer-letters/<int:pk>/annexure/", OfferLetterAnnexureAPIView.as_view(), name="offer-letter-annexure"),
+    path("offer-letters/<int:pk>/annexure/share/", OfferLetterAnnexureShareAPIView.as_view(), name="offer-letter-annexure-share"),
     
     # Dashboard
     path('dashboard/', HrDashaboardView.as_view(), name='hr_dashboard_overview'),

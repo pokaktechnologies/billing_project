@@ -31,6 +31,11 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
         read_only=True,
         default=None
     )
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
+        read_only=True,
+        default=None
+    )
 
     class Meta:
         model = Lead
@@ -46,8 +51,9 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             info
         )
 
-        if "course_name" not in fields:
-            fields.append("course_name")
+        for extra_field in ("course_name", "campaign_reference_name"):
+            if extra_field not in fields:
+                fields.append(extra_field)
 
         return fields
 
@@ -94,6 +100,19 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             getattr(
                 self.instance,
                 'hours',
+                None
+            )
+        )
+
+        if 'college_name' in data and isinstance(data['college_name'], str):
+            stripped_college = data['college_name'].strip()
+            data['college_name'] = stripped_college or None
+
+        college_name = data.get(
+            'college_name',
+            getattr(
+                self.instance,
+                'college_name',
                 None
             )
         )
@@ -146,6 +165,11 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             getattr(self.instance, 'lead_source', None)
         )
 
+        campaign_reference = data.get(
+            'campaign_reference',
+            getattr(self.instance, 'campaign_reference', None)
+        )
+
         source_code = data.get(
             'source_code',
             getattr(self.instance, 'source_code', None)
@@ -156,9 +180,28 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
             getattr(self.instance, 'source_text', None)
         )
 
+        if campaign_reference and not lead_source:
+            lead_source = campaign_reference.source
+            data['lead_source'] = lead_source
+
         if not lead_source:
+            data['campaign_reference'] = None
             data['source_code'] = None
             data['source_text'] = None
+        elif campaign_reference:
+            if campaign_reference.source_id != lead_source.id:
+                if 'campaign_reference' not in data and 'lead_source' in data:
+                    data['campaign_reference'] = None
+                else:
+                    raise serializers.ValidationError({
+                        'campaign_reference': (
+                            'Selected campaign reference does not belong to the selected lead source.'
+                        )
+                    })
+            active_ref = data.get('campaign_reference', campaign_reference)
+            if active_ref and ('campaign_reference' in data or not (source_text or '').strip()):
+                if not (data.get('source_text') or '').strip():
+                    data['source_text'] = active_ref.campaign_reference
 
         # ----------------------------------------
         # PRIORITY STATUS VALIDATION
@@ -192,7 +235,102 @@ class LeadSerializer(LeadDisplayFieldsMixin, serializers.ModelSerializer):
                     'hours': 'Hours must be a positive number greater than 0.'
                 })
 
+        # ----------------------------------------
+        # COLLEGE NAME VALIDATION (Intern category only)
+        # ----------------------------------------
+        if category != 'intern' and college_name:
+            raise serializers.ValidationError({
+                'college_name': 'College name can only be set for intern leads.'
+            })
+
         return data
+
+
+def format_salesperson_history_name(salesperson, fallback_name=None):
+    if salesperson:
+        return f"{salesperson.first_name or ''} {salesperson.last_name or ''}".strip() or fallback_name
+    return fallback_name
+
+
+class LeadSalespersonHistorySerializer(serializers.ModelSerializer):
+    salesperson_name = serializers.SerializerMethodField()
+    previous_salesperson_name = serializers.SerializerMethodField()
+    assigned_by_name = serializers.SerializerMethodField()
+    assigned_date = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadSalespersonHistory
+        fields = [
+            'id',
+            'salesperson',
+            'salesperson_name',
+            'previous_salesperson',
+            'previous_salesperson_name',
+            'assigned_by',
+            'assigned_by_name',
+            'assigned_at',
+            'assigned_date',
+        ]
+
+    def get_salesperson_name(self, obj):
+        return format_salesperson_history_name(obj.salesperson, obj.salesperson_name)
+
+    def get_previous_salesperson_name(self, obj):
+        return format_salesperson_history_name(obj.previous_salesperson, obj.previous_salesperson_name)
+
+    def get_assigned_by_name(self, obj):
+        if obj.assigned_by:
+            return obj.assigned_by.get_full_name() or obj.assigned_by.email
+        return None
+
+    def get_assigned_date(self, obj):
+        if not obj.assigned_at:
+            return None
+        return timezone.localtime(obj.assigned_at).strftime('%Y-%m-%d')
+
+
+class LeadStatusHistorySerializer(serializers.ModelSerializer):
+    previous_status_display = serializers.SerializerMethodField()
+    new_status_display = serializers.SerializerMethodField()
+    salesperson_name = serializers.SerializerMethodField()
+    changed_by_name = serializers.SerializerMethodField()
+    changed_date = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadStatusHistory
+        fields = [
+            'id',
+            'previous_status',
+            'previous_status_display',
+            'new_status',
+            'new_status_display',
+            'salesperson',
+            'salesperson_name',
+            'changed_by',
+            'changed_by_name',
+            'note',
+            'changed_at',
+            'changed_date',
+        ]
+
+    def get_previous_status_display(self, obj):
+        return obj.get_previous_status_display() if obj.previous_status else None
+
+    def get_new_status_display(self, obj):
+        return obj.get_new_status_display()
+
+    def get_salesperson_name(self, obj):
+        return format_salesperson_history_name(obj.salesperson, obj.salesperson_name)
+
+    def get_changed_by_name(self, obj):
+        if obj.changed_by:
+            return obj.changed_by.get_full_name() or obj.changed_by.email
+        return None
+
+    def get_changed_date(self, obj):
+        if not obj.changed_at:
+            return None
+        return timezone.localtime(obj.changed_at).strftime('%Y-%m-%d')
 
 
 class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSerializer):
@@ -202,6 +340,9 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
     qoutation_grand_total = serializers.DecimalField(source='quotation.grand_total', read_only=True, default=None, max_digits=10, decimal_places=2)
     course_name = serializers.CharField(source='course.title', read_only=True, default=None)
     lead_source_name = serializers.CharField(source='lead_source.name', read_only=True, default=None)
+    campaign_reference_name = serializers.CharField(source='campaign_reference.campaign_reference', read_only=True, default=None)
+    salesperson_history = LeadSalespersonHistorySerializer(many=True, read_only=True)
+    status_history = LeadStatusHistorySerializer(many=True, read_only=True)
     this_month_followup_count = serializers.SerializerMethodField()
     this_month_followup_date = serializers.SerializerMethodField()
     followup_date = serializers.SerializerMethodField()
@@ -215,6 +356,9 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
         fields = super().get_field_names(declared_fields, info)
         for custom_field in [
             "course_name",
+            "campaign_reference_name",
+            "salesperson_history",
+            "status_history",
             "this_month_followup_count",
             "this_month_followup_date",
             "followup_date",
@@ -248,11 +392,15 @@ class LeadSerializerListDisplay(LeadDisplayFieldsMixin, serializers.ModelSeriali
     def get_followup_date(self, obj):
         return self.get_this_month_followup_date(obj) or self.get_latest_followup_date(obj)
 
+
 class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSerializer):
     salesperson_detail = SalesPersonSerializer(source='salesperson', read_only=True, default=None)
+    salesperson_history = LeadSalespersonHistorySerializer(many=True, read_only=True)
+    status_history = LeadStatusHistorySerializer(many=True, read_only=True)
     location_name = serializers.CharField(source='location.name', read_only=True, default=None)
     quotation = serializers.CharField(source='quotation.quotation_number', read_only=True, default=None)
     lead_source_name = serializers.CharField(source='lead_source.name', read_only=True, default=None)
+    campaign_reference_name = serializers.CharField(source='campaign_reference.campaign_reference', read_only=True, default=None)
     course_name = serializers.CharField(source='course.title', read_only=True, default=None)
     this_month_followup_count = serializers.SerializerMethodField()
     this_month_followup_date = serializers.SerializerMethodField()
@@ -267,10 +415,13 @@ class LeadSerializerDetailDisplay(LeadDisplayFieldsMixin, serializers.ModelSeria
         fields = super().get_field_names(declared_fields, info)
         for custom_field in [
             "course_name",
+            "campaign_reference_name",
             "this_month_followup_count",
             "this_month_followup_date",
             "followup_date",
             "latest_followup_date",
+            "salesperson_history",
+            "status_history",
         ]:
             if custom_field not in fields:
                 fields.append(custom_field)
@@ -441,6 +592,9 @@ class LeadReportSerializer(serializers.ModelSerializer):
     source = serializers.CharField(source="lead_source.name", default=None)
     salesperson_name = serializers.SerializerMethodField()
     location_name = serializers.CharField(source="location.name", default=None)
+    lead_status_display = serializers.CharField(source="get_lead_status_display", read_only=True)
+    status_history = LeadStatusHistorySerializer(many=True, read_only=True)
+    salesperson_history = LeadSalespersonHistorySerializer(many=True, read_only=True)
 
     class Meta:
         model = Lead
@@ -457,8 +611,11 @@ class LeadReportSerializer(serializers.ModelSerializer):
             "email",
             "location_name",
             "lead_status",
+            "lead_status_display",
             "lead_type",
             "created_at",
+            "status_history",
+            "salesperson_history",
         ]
 
     def get_salesperson_name(self, obj):
@@ -490,6 +647,11 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
 
     salesperson_name = serializers.SerializerMethodField()
     lead_source_name = serializers.SerializerMethodField()
+    campaign_reference_name = serializers.CharField(
+        source='campaign_reference.campaign_reference',
+        read_only=True,
+        default=None
+    )
 
     class Meta:
         model = Lead
@@ -504,6 +666,7 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
             'company',
             'project_requirement',
             'qualification',
+            'college_name',
             'add_on_course_attended',
             'expected_starting_date',
             'course',
@@ -521,6 +684,10 @@ class AcademicLeadDashboardSerializer(LeadDisplayFieldsMixin, serializers.ModelS
             'salesperson_name',
             'lead_source',
             'lead_source_name',
+            'campaign_reference',
+            'campaign_reference_name',
+            'source_text',
+            'source_code',
             'notes',
         ]
 

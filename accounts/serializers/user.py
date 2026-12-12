@@ -147,22 +147,60 @@ class JobDetailSerializer(serializers.ModelSerializer):
 class StaffProfileSerializer(serializers.ModelSerializer):
     job_detail = JobDetailSerializer(read_only=True)
     documents = StaffDocumentSerializer(many=True, read_only=True)
+    assigned_assets = serializers.SerializerMethodField()
     # Backwards-compatible response alias for the existing frontend.
     qulification = serializers.CharField(source="qualification", read_only=True)
 
     class Meta:
         model = StaffProfile
-        fields = ['id','phone_number', 'qualification', 'qulification', 'staff_email', 'profile_image', 'date_of_birth', 'address', 'job_detail', 'documents']
+        fields = ['id','phone_number', 'qualification', 'qulification', 'staff_email', 'profile_image', 'date_of_birth', 'address', 'job_detail', 'documents', 'assigned_assets']
+
+    def get_assigned_assets(self, obj):
+        from hr_section.serializers.asset_management import AssetAssignmentSerializer
+
+        assignments = obj.asset_assignments.filter(
+            status='assigned'
+        ).select_related(
+            'asset', 'staff__user', 'staff__job_detail', 'assigned_by'
+        )
+        return AssetAssignmentSerializer(assignments, many=True).data
 
 class StaffUserSerializer(serializers.ModelSerializer):
     profile = StaffProfileSerializer(source='staff_profile', read_only=True)
     staff_profile_id = serializers.IntegerField(source='staff_profile.id', read_only=True)
     modules = serializers.SerializerMethodField()
     country = serializers.CharField(source='country.name', read_only=True)
+    is_salesperson = serializers.SerializerMethodField()
+    salesperson_id = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
-        fields = ['id', 'staff_profile_id', 'email', 'first_name', 'last_name', 'gender', 'emergency_contact', 'country', 'modules', 'profile']
+        fields = [
+            'id',
+            'staff_profile_id',
+            'email',
+            'first_name',
+            'last_name',
+            'gender',
+            'emergency_contact',
+            'country',
+            'state',
+            'state_province',
+            'is_salesperson',
+            'salesperson_id',
+            'modules',
+            'profile',
+        ]
+
+    def get_salesperson_id(self, obj):
+        staff_profile = getattr(obj, 'staff_profile', None)
+        if not staff_profile:
+            return None
+        sp = getattr(staff_profile, 'salespersons', None)
+        return sp.id if sp else None
+
+    def get_is_salesperson(self, obj):
+        return self.get_salesperson_id(obj) is not None
 
     def get_modules(self, obj):
 

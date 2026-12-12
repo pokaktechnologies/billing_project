@@ -604,6 +604,20 @@ class StaffProfileSerializer(serializers.ModelSerializer):
         ]
 
 
+def resolve_student_slot_amount(student):
+    """Return Student.slot_amount, falling back to latest converted application's slot_amount."""
+    if student.slot_amount is not None:
+        return student.slot_amount
+
+    application = (
+        InternshipApplication.objects
+        .filter(converted_students=student)
+        .order_by("-created_at")
+        .first()
+    )
+    return application.slot_amount if application else None
+
+
 class StudentSerializer(serializers.ModelSerializer):
     profile = StaffProfileSerializer(required=False, allow_null=True)
     batch = serializers.SerializerMethodField()
@@ -764,43 +778,14 @@ class StudentSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-
-        # If Student has slot amount, use it
-        if instance.slot_amount is not None:
-            data["slot_amount"] = instance.slot_amount
-            return data
-
-        # For old converted students, get slot amount from application
-        application = (
-            InternshipApplication.objects
-            .filter(converted_students=instance)
-            .order_by("-created_at")
-            .first()
-        )
-
-        if application and application.slot_amount is not None:
-            data["slot_amount"] = application.slot_amount
-        else:
-            data["slot_amount"] = None
-
+        data["slot_amount"] = resolve_student_slot_amount(instance)
         return data
+
     def get_slot_amount(self, obj):
-        # First use the Student's own slot amount
-        if obj.slot_amount is not None:
-            return obj.slot_amount
-
-        # For old converted students, get slot amount from application
-        application = (
-            InternshipApplication.objects
-            .filter(converted_students=obj)
-            .order_by("-created_at")
-            .first()
-        )
-
-        if application:
-            return application.slot_amount
-
-        return None
+        amount = resolve_student_slot_amount(obj)
+        if amount is None:
+            return None
+        return f"{Decimal(str(amount)):.2f}"
     
     def get_slot_created(self, obj):
         return ReceiptModel.objects.filter(
@@ -913,11 +898,6 @@ class StudentSerializer(serializers.ModelSerializer):
 
                 enrollment_changes = {
                     "enrollment_course": existing_enrollment.course_id,
-                    "enrollment_batch": (
-                        existing_enrollment.batch_id
-                        if existing_enrollment.batch_id
-                        else None
-                    ),
                     "enrollment_payment_plan_type": (
                         existing_enrollment.payment_plan_type
                     ),
@@ -984,10 +964,9 @@ class StudentSerializer(serializers.ModelSerializer):
                         old_value = old_value or ""
                         new_value = new_value or ""
 
-                    # Foreign keys are returned as model objects
+                    # Foreign keys are returned as model objects (enrollment_batch remains editable)
                     elif field_name in [
                         "enrollment_course",
-                        "enrollment_batch",
                         "enrollment_installment_plan",
                     ]:
                         old_id = old_value
@@ -3208,6 +3187,7 @@ class StudentProfileDetailSerializer(serializers.ModelSerializer):
     )
 
     counsellor = serializers.SerializerMethodField()
+    slot_amount = serializers.SerializerMethodField()
 
     courses = StudentCourseSummarySerializer(
         source="enrollments",
@@ -3226,8 +3206,15 @@ class StudentProfileDetailSerializer(serializers.ModelSerializer):
             "center",
             "status",
             "counsellor",
+            "slot_amount",
             "courses",
         ]
+
+    def get_slot_amount(self, obj):
+        amount = resolve_student_slot_amount(obj)
+        if amount is None:
+            return None
+        return f"{Decimal(str(amount)):.2f}"
 
     def get_student_name(self, obj):
         return obj.get_full_name()

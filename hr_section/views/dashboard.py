@@ -97,6 +97,14 @@ class HrDashboardMetricsAPIView(BaseHrDashboardAPIView):
             job_detail__status="active"
         ).count()
 
+        inactive_staff = employee_qs.filter(
+            job_detail__status="inactive"
+        ).count()
+
+        resigned_or_terminated_staff = employee_qs.filter(
+            job_detail__status__in=["resigned", "terminated"]
+        ).count()
+
         probation_staff = employee_qs.filter(
             job_detail__status="probation"
         ).count()
@@ -171,6 +179,8 @@ class HrDashboardMetricsAPIView(BaseHrDashboardAPIView):
             "employee_summary": {
                 "total_employees": total_staff,
                 "active_employees": active_staff,
+                "inactive_employees": inactive_staff,
+                "resigned_or_terminated": resigned_or_terminated_staff,
                 "on_probation": probation_staff,
                 "active_full_day": full_day_active_staff,
                 "active_part_time": part_time_active_staff,

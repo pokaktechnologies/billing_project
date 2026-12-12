@@ -24,6 +24,7 @@ class BugReport(models.Model):
         ('pending', 'Pending'),
         ('reopen', 'Reopen'),
         ('not_a_bug', 'Not a bug'),
+        ('verified', 'Verified'),
     ]
 
     bug_id = models.CharField(
@@ -53,6 +54,12 @@ class BugReport(models.Model):
         upload_to='testing/bug_screenshots/',
         blank=True,
         null=True,
+    )
+
+    screenshot_url = models.URLField(
+        max_length=2048,
+        blank=True,
+        default='',
     )
 
     severity = models.CharField(

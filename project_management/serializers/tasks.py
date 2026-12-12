@@ -64,10 +64,11 @@ class StatusColumnWithTasksSerializer(serializers.ModelSerializer):
 class TaskAssignSerializer(serializers.ModelSerializer):
     assigned_by = serializers.SerializerMethodField(read_only=True)
     assigned_to = serializers.SerializerMethodField(read_only=True)
+    employee_id = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = TaskAssign
-        fields = ['id', 'assigned_by', 'task', 'assigned_to', 'assigned_at']
+        fields = ['id', 'assigned_by', 'task', 'assigned_to', 'employee_id', 'assigned_at']
         read_only_fields = ['assigned_at']
 
     def get_assigned_by(self, obj):
@@ -75,6 +76,11 @@ class TaskAssignSerializer(serializers.ModelSerializer):
 
     def get_assigned_to(self, obj):
         return obj.assigned_to.member.user.first_name + " " + obj.assigned_to.member.user.last_name.strip()
+
+    def get_employee_id(self, obj):
+        staff_profile = getattr(obj.assigned_to.member.user, 'staff_profile', None)
+        job_detail = getattr(staff_profile, 'job_detail', None) if staff_profile else None
+        return getattr(job_detail, 'employee_id', None)
 
 
 class TaskSerializer(serializers.ModelSerializer):

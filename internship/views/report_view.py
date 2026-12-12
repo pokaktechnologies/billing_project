@@ -6,7 +6,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
-from django.db.models import Count, Q, F, Sum, Prefetch
+from django.db.models import Count, Q, F, Sum, Prefetch, Value
+from django.db.models.functions import Concat
 from django.shortcuts import get_object_or_404
 from accounts.models import StaffProfile, SalesPerson
 from internship.models import Center, Task, TaskSubmission, AssignedStaffCourse, TaskAssignment, CoursePayment, Student, CounsellorHRSubmission, InternshipApplication, StudentCourseEnrollment
@@ -1088,7 +1089,15 @@ class HRSubmissionsListAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        queryset = CounsellorHRSubmission.objects.select_related("counsellor", "submitted_by", "reviewed_by").all().order_by("-submitted_at")
+        queryset = CounsellorHRSubmission.objects.select_related(
+            "counsellor", "submitted_by", "reviewed_by"
+        ).annotate(
+            counsellor_full_name=Concat(
+                "counsellor__first_name",
+                Value(" "),
+                "counsellor__last_name",
+            )
+        ).all().order_by("-submitted_at")
 
         counsellor_id = request.query_params.get("counsellor_id")
         status_filter = request.query_params.get("status")
@@ -1141,9 +1150,11 @@ class HRSubmissionsListAPIView(APIView):
             queryset = queryset.filter(start_date__lte=parsed_end_date)
 
         if search:
+            search = " ".join(search.split())
             queryset = queryset.filter(
                 Q(counsellor__first_name__icontains=search) |
                 Q(counsellor__last_name__icontains=search) |
+                Q(counsellor_full_name__icontains=search) |
                 Q(period_label__icontains=search) |
                 Q(remarks__icontains=search)
             )

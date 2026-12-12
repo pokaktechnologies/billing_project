@@ -4,6 +4,7 @@ from rest_framework import serializers
 from ..models.testing import BugReport
 from accounts.models import CustomUser
 from ..models import ProjectMember
+from urllib.parse import urlsplit
 
 
 class BugReportSerializer(serializers.ModelSerializer):
@@ -86,6 +87,29 @@ class BugReportSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    def validate_screenshot_url(self, value):
+        if not value:
+            return value
+
+        try:
+            parsed_url = urlsplit(value)
+        except ValueError:
+            raise serializers.ValidationError(
+                'Enter a valid HTTP or HTTPS URL.'
+            )
+
+        if (
+            parsed_url.scheme.lower() not in ('http', 'https')
+            or not parsed_url.hostname
+            or parsed_url.username
+            or parsed_url.password
+        ):
+            raise serializers.ValidationError(
+                'Enter a valid HTTP or HTTPS URL.'
+            )
+
+        return value
+
     class Meta:
         model = BugReport
 
@@ -104,6 +128,7 @@ class BugReportSerializer(serializers.ModelSerializer):
             'actual_result',
 
             'screenshot',
+            'screenshot_url',
 
             'severity',
             'status',

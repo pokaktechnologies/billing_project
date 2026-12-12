@@ -473,7 +473,13 @@ class TaskListByMembers(APIView):
     
 
     def get(self, request, member_id, format=None):
-        tasks = Task.objects.filter(assignments__assigned_to__member__id=member_id).order_by('-created_at')
+        tasks = Task.objects.filter(
+            assignments__assigned_to__member__id=member_id
+        ).select_related(
+            'project', 'board'
+        ).prefetch_related(
+            'assignments__assigned_to__member__user__staff_profile__job_detail'
+        ).distinct().order_by('-created_at')
         total_tasks = tasks.count()
         not_started_tasks = tasks.filter(status='not_started').count()
         in_progress_tasks = tasks.filter(status='in_progress').count()

@@ -490,12 +490,112 @@ class CustomerSerializer(serializers.ModelSerializer):
         
  
 
+def build_salesperson_defaults_from_staff(staff_profile):
+    """Extract pre-filled SalesPerson field defaults from a StaffProfile and its user/job detail."""
+    user = staff_profile.user
+    job_detail = getattr(staff_profile, 'job_detail', None)
+    phone_val = (staff_profile.phone_number or user.emergency_contact or '').strip()[:15] or None
+
+    country_val = None
+    if user.country:
+        country_name = str(user.country.name or '').strip()
+        country_val = country_name if len(country_name) <= 15 else (user.country.code or '')[:15]
+
+    return {
+        'assigned_staff': staff_profile.id,
+        'first_name': (user.first_name or '').strip() or None,
+        'last_name': (user.last_name or '').strip() or None,
+        'designation': (job_detail.role or '').strip() or None if job_detail else None,
+        'email': (staff_profile.staff_email or user.email or '').strip() or None,
+        'phone': phone_val,
+        'mobile': phone_val,
+        'address': staff_profile.address or None,
+        'country': country_val,
+        'state': (user.state or user.state_province or '').strip() or None,
+    }
+
+
 class SalesPersonSerializer(serializers.ModelSerializer):
-    assigned_staff_email = serializers.CharField(source='assigned_staff.staff_email', read_only=True)
+    assigned_staff_email = serializers.CharField(
+        source='assigned_staff.staff_email',
+        read_only=True,
+        default=None,
+    )
+    assigned_staff_user_id = serializers.IntegerField(
+        source='assigned_staff.user_id',
+        read_only=True,
+        default=None,
+    )
+
     class Meta:
         model = SalesPerson
         fields = '__all__'
-        read_only_fields = []        
+        read_only_fields = []
+        extra_kwargs = {
+            'first_name': {'required': False, 'allow_blank': True},
+            'email': {'required': False, 'allow_blank': True},
+            'phone': {'required': False, 'allow_blank': True},
+            'mobile': {'required': False, 'allow_blank': True},
+            'incentive': {'required': False, 'default': Decimal('0.00')},
+        }
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        staff_profile = attrs.get(
+            'assigned_staff',
+            getattr(self.instance, 'assigned_staff', None),
+        )
+
+        # Treat blank strings on auto-fillable fields as omitted so staff defaults populate them cleanly
+        for key in ['first_name', 'last_name', 'designation', 'email', 'phone', 'mobile', 'address', 'country', 'state']:
+            if key in attrs and isinstance(attrs[key], str) and not attrs[key].strip():
+                attrs[key] = None
+
+        if staff_profile is not None:
+            defaults = build_salesperson_defaults_from_staff(staff_profile)
+            for field in ['first_name', 'last_name', 'designation', 'email', 'phone', 'mobile', 'address', 'country', 'state']:
+                if not attrs.get(field) and not getattr(self.instance, field, None):
+                    if defaults.get(field) is not None:
+                        attrs[field] = defaults[field]
+
+        if 'incentive' not in attrs and self.instance is None:
+            attrs['incentive'] = Decimal('0.00')
+
+        # Enforce required model fields after auto-fill
+        missing_errors = {}
+        for req_field, label in [
+            ('first_name', 'First name'),
+            ('email', 'Email'),
+            ('phone', 'Phone'),
+            ('mobile', 'Mobile'),
+        ]:
+            val = attrs.get(req_field) if req_field in attrs else getattr(self.instance, req_field, None)
+            if not val:
+                missing_errors[req_field] = [
+                    f"{label} is required (enter manually or ensure the selected staff profile has it)."
+                ]
+        if missing_errors:
+            raise serializers.ValidationError(missing_errors)
+
+        # Check uniqueness on auto-filled fields (which bypass DRF field-level UniqueValidator when omitted)
+        qs = SalesPerson.objects.all()
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+
+        unique_errors = {}
+        email_val = attrs.get('email')
+        if email_val and qs.filter(email__iexact=email_val).exists():
+            unique_errors['email'] = ["Salesperson with this email already exists."]
+        phone_val = attrs.get('phone')
+        if phone_val and qs.filter(phone=phone_val).exists():
+            unique_errors['phone'] = ["Salesperson with this phone already exists."]
+        mobile_val = attrs.get('mobile')
+        if mobile_val and qs.filter(mobile=mobile_val).exists():
+            unique_errors['mobile'] = ["Salesperson with this mobile already exists."]
+        if unique_errors:
+            raise serializers.ValidationError(unique_errors)
+
+        return attrs        
 
       
         
